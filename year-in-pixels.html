@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Year in Pixels" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Year in Pixels — Multi-Topic Offline Tracker</title>
+  <link id="manifest-link" rel="manifest" />
+  <link id="apple-icon-link" rel="apple-touch-icon" />
+  <link id="favicon-link" rel="icon" type="image/png" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-2: #1c2842;
+      --border: #273654;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #f43f5e;
+      --empty-cell: #192338;
+      --invalid-cell: #080d18;
+      --radius: 14px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    body {
+      padding-top: calc(12px + var(--safe-top));
+      padding-bottom: calc(84px + var(--safe-bottom));
+      padding-left: 12px;
+      padding-right: 12px;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .title-group h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .offline-badge {
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+      border: 1px solid rgba(52, 211, 153, 0.3);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .year-selector {
+      display: flex;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 2px;
+    }
+
+    .year-selector button {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 0.95rem;
+      padding: 5px 9px;
+      cursor: pointer;
+      border-radius: 7px;
+    }
+
+    .year-selector button:active {
+      background: var(--surface-2);
+    }
+
+    .year-selector span {
+      font-weight: 700;
+      font-size: 0.92rem;
+      padding: 0 4px;
+      min-width: 44px;
+      text-align: center;
+    }
+
+    .icon-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .icon-btn:active {
+      background: var(--surface-2);
+    }
+
+    /* Topic Tabs */
+    .topics-bar {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .topics-bar::-webkit-scrollbar { display: none; }
+
+    .topic-pill {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .topic-pill.active {
+      background: var(--accent);
+      color: #06121e;
+      border-color: var(--accent);
+    }
+
+    .topic-pill .dot-preview {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .add-topic-pill {
+      flex: 0 0 auto;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: transparent;
+      border: 1px dashed var(--border);
+      color: var(--accent);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Legend & Topic Controls */
+    .legend-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+
+    .legend-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .legend-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .edit-topic-link {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .legend-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid transparent;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .legend-chip.paint-selected {
+      border-color: #fff;
+      box-shadow: 0 0 0 1px #fff;
+    }
+
+    .legend-swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .paint-hint {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-top: 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* 12x31 Grid */
+    .grid-wrapper {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 8px;
+      overflow-x: auto;
+    }
+
+    .pixel-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 3px;
+      table-layout: fixed;
+    }
+
+    .pixel-table th {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-align: center;
+      padding-bottom: 4px;
+    }
+
+    .pixel-table th.day-col {
+      width: 22px;
+      text-align: right;
+      padding-right: 4px;
+    }
+
+    .day-label {
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-align: right;
+      padding-right: 4px;
+    }
+
+    .cell {
+      height: 22px;
+      border-radius: 5px;
+      background: var(--empty-cell);
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.08s ease;
+      padding: 1px;
+    }
+
+    .cell:active {
+      transform: scale(0.88);
+    }
+
+    .cell.invalid {
+      background: var(--invalid-cell);
+      cursor: default;
+      opacity: 0.35;
+    }
+
+    .cell.today {
+      box-shadow: inset 0 0 0 1.5px #ffffff;
+    }
+
+    .cell.has-note::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 2px #000;
+    }
+
+    /* Multi-dot layout inside a single cell */
+    .dots-container {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 1.5px;
+    }
+
+    .mini-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+
+    .mini-dot.single-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 4px;
+    }
+
+    /* Stats Summary */
+    .stats-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .stat-pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 7, 18, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 100;
+      padding: 12px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    @media (min-width: 600px) {
+      .modal-backdrop {
+        align-items: center;
+      }
+    }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      width: 100%;
+      max-width: 440px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      padding: 18px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
+      animation: slideUp 0.18s ease-out;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(18px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      font-size: 1.08rem;
+    }
+
+    .close-btn {
+      background: var(--surface-2);
+      border: none;
+      color: var(--text);
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+
+    .option-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .option-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 11px;
+      background: var(--surface-2);
+      border: 1.5px solid transparent;
+      color: var(--text);
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .option-btn.selected {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .option-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .option-swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+    }
+
+    textarea, input[type="text"] {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 0.92rem;
+      font-family: inherit;
+      user-select: text;
+    }
+
+    textarea:focus, input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: none;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #06121e;
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .btn-danger {
+      background: rgba(244, 63, 94, 0.15);
+      color: #fb7185;
+      border: 1px solid rgba(244, 63, 94, 0.35);
+    }
+
+    /* Topic Editor rows */
+    .edit-option-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    input[type="color"] {
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .preset-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .preset-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+
+    .help-box {
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .help-box strong {
+      color: var(--text);
+    }
+
+    .help-box ol {
+      padding-left: 18px;
+      margin: 8px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Year in Pixels <span class="offline-badge">100% Offline</span></h1>
+      </div>
+      <div class="header-actions">
+        <div class="year-selector">
+          <button id="prev-year" aria-label="Previous year">‹</button>
+          <span id="year-display">2026</span>
+          <button id="next-year" aria-label="Next year">›</button>
+        </div>
+        <button class="icon-btn" id="backup-btn" title="Backup & Install Info">⚙️</button>
+      </div>
+    </header>
+
+    <!-- Topic Switcher Tabs -->
+    <div class="topics-bar" id="topics-bar"></div>
+
+    <!-- Active Topic Legend -->
+    <div class="legend-card">
+      <div class="legend-header">
+        <span class="legend-title" id="active-topic-label">Mood</span>
+        <button class="edit-topic-link" id="edit-topic-btn">Edit Topic / Colors</button>
+      </div>
+      <div class="legend-items" id="legend-items"></div>
+      <div class="paint-hint">
+        <span id="mode-hint">Tap any day to log • Tap a color above for Quick-Paint</span>
+        <button class="edit-topic-link" id="clear-paint-btn" style="display:none;">Exit Quick-Paint</button>
+      </div>
+    </div>
+
+    <!-- 12 x 31 Year Grid -->
+    <div class="grid-wrapper">
+      <table class="pixel-table" id="pixel-table"></table>
+    </div>
+
+    <!-- Yearly Counts -->
+    <div class="stats-bar" id="stats-bar"></div>
+  </div>
+
+  <!-- Day Log Modal -->
+  <div class="modal-backdrop" id="day-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="day-modal-title">December 11, 2026</h2>
+        <button class="close-btn" data-close="day-modal">×</button>
+      </div>
+      <p style="font-size:0.8rem; color:var(--muted); margin-top:-6px; margin-bottom:10px;" id="day-modal-sub">
+        Select one or more items for this day:
+      </p>
+      <div class="option-list" id="day-options"></div>
+      <label style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:5px;">Daily Note (optional)</label>
+      <textarea id="day-note" rows="2" placeholder="Add a quick note about today..."></textarea>
+      <div class="btn-row">
+        <button class="btn btn-danger" id="clear-day-btn">Clear Day</button>
+        <button class="btn btn-primary" id="save-day-btn">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Topic Editor / Creator Modal -->
+  <div class="modal-backdrop" id="topic-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="topic-modal-title">Edit Topic</h2>
+        <button class="close-btn" data-close="topic-modal">×</button>
+      </div>
+
+      <div id="presets-section" style="display:none;">
+        <div style="font-size:0.76rem; color:var(--muted); margin-bottom:6px;">Start from a preset or customize below:</div>
+        <div class="preset-pills" id="preset-pills"></div>
+      </div>
+
+      <label style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Topic Name</label>
+      <input type="text" id="topic-name-input" placeholder="e.g. Mood, Workouts, Sleep, Habits" style="margin-bottom:12px;" />
+
+      <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; margin-bottom:12px; cursor:pointer;">
+        <input type="checkbox" id="topic-multi-check" checked />
+        Allow multiple colored dots per day
+      </label>
+
+      <div style="font-size:0.78rem; color:var(--muted); margin-bottom:6px;">Colors & Labels</div>
+      <div id="topic-options-editor"></div>
+      <button class="btn btn-secondary" id="add-option-btn" style="width:100%; margin-top:4px;">+ Add Color Option</button>
+
+      <div class="btn-row">
+        <button class="btn btn-danger" id="delete-topic-btn">Delete Topic</button>
+        <button class="btn btn-primary" id="save-topic-btn">Save Topic</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings / Backup / Install Guide Modal -->
+  <div class="modal-backdrop" id="backup-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>App Install & Local Backup</h2>
+        <button class="close-btn" data-close="backup-modal">×</button>
+      </div>
+
+      <div class="help-box">
+        <strong>Why this never dies or expires:</strong><br/>
+        This entire app runs 100% locally inside your phone's storage—no external server, no free-tier sleeping, no accounts, and zero ads.
+        <br/><br/>
+        <strong>How to save to your Home Screen like an app:</strong>
+        <ol>
+          <li><strong>iPhone (Safari):</strong> Open this HTML file in Safari (or host it locally / via Files), tap the <strong>Share</strong> button, and tap <strong>Add to Home Screen</strong>.</li>
+          <li><strong>Android (Chrome / Samsung Internet):</strong> Open the file in Chrome, tap the <strong>⋮ menu</strong>, and select <strong>Add to Home screen</strong> or <strong>Install app</strong>.</li>
+        </ol>
+        <em>Tip:</em> Export a JSON backup occasionally so you always have a copy of your pixels.
+      </div>
+
+      <div class="btn-row" style="margin-top:14px;">
+        <button class="btn btn-secondary" id="export-btn">Export Backup (.json)</button>
+        <button class="btn btn-secondary" id="import-btn">Import Backup</button>
+        <input type="file" id="import-file" accept=".json" style="display:none;" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Generate dynamic App Icon & Manifest so "Add to Home Screen" gives a clean icon & standalone mode
+    (function setupAppIconAndManifest() {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 192;
+        canvas.height = 192;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 192, 192);
+        const colors = ['#34d399', '#38bdf8', '#fbbf24', '#f472b6', '#a78bfa', '#fb7185', '#2dd4bf', '#60a5fa', '#facc15'];
+        let idx = 0;
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            ctx.fillStyle = colors[idx++ % colors.length];
+            ctx.beginPath();
+            ctx.roundRect(28 + c * 48, 28 + r * 48, 38, 38, 9);
+            ctx.fill();
+          }
+        }
+        const iconUrl = canvas.toDataURL('image/png');
+        document.getElementById('apple-icon-link').href = iconUrl;
+        document.getElementById('favicon-link').href = iconUrl;
+
+        const manifest = {
+          name: 'Year in Pixels',
+          short_name: 'Pixels',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#0b1120',
+          theme_color: '#0f172a',
+          icons: [{ src: iconUrl, sizes: '192x192', type: 'image/png' }]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        document.getElementById('manifest-link').href = URL.createObjectURL(blob);
+      } catch (e) {}
+    })();
+
+    const STORAGE_KEY = 'year_in_pixels_offline_v1';
+    const MONTHS = ['J','F','M','A','M','J','J','A','S','O','N','D'];
+    const FULL_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+    const TOPIC_PRESETS = [
+      {
+        name: 'Mood',
+        multi: false,
+        options: [
+          { id: 'amazing', label: 'Amazing / High Energy', color: '#10b981' },
+          { id: 'good', label: 'Good / Productive', color: '#38bdf8' },
+          { id: 'okay', label: 'Okay / Neutral', color: '#facc15' },
+          { id: 'tired', label: 'Tired / Low', color: '#fb923c' },
+          { id: 'rough', label: 'Rough / Stressed', color: '#f43f5e' }
+        ]
+      },
+      {
+        name: 'Daily Habits',
+        multi: true,
+        options: [
+          { id: 'workout', label: 'Workout', color: '#10b981' },
+          { id: 'study', label: 'Study / Read', color: '#38bdf8' },
+          { id: 'diet', label: 'Clean Eating', color: '#a78bfa' },
+          { id: 'sleep', label: '7+ Hrs Sleep', color: '#facc15' }
+        ]
+      },
+      {
+        name: 'Workouts',
+        multi: true,
+        options: [
+          { id: 'weights', label: 'Strength / Weights', color: '#f43f5e' },
+          { id: 'cardio', label: 'Cardio / Walk', color: '#38bdf8' },
+          { id: 'mobility', label: 'Stretch / Mobility', color: '#34d399' }
+        ]
+      },
+      {
+        name: 'Sleep Quality',
+        multi: false,
+        options: [
+          { id: 'great', label: '8+ hrs (Refreshed)', color: '#34d399' },
+          { id: 'solid', label: '7 hrs (Solid)', color: '#38bdf8' },
+          { id: 'short', label: '5–6 hrs (Short)', color: '#fbbf24' },
+          { id: 'poor', label: '<5 hrs (Restless)', color: '#f43f5e' }
+        ]
+      }
+    ];
+
+    function defaultState() {
+      return {
+        currentYear: new Date().getFullYear(),
+        activeTopicId: 'topic_mood',
+        topics: [
+          {
+            id: 'topic_mood',
+            name: 'Mood',
+            multi: false,
+            options: JSON.parse(JSON.stringify(TOPIC_PRESETS[0].options))
+          },
+          {
+            id: 'topic_habits',
+            name: 'Daily Habits',
+            multi: true,
+            options: JSON.parse(JSON.stringify(TOPIC_PRESETS[1].options))
+          }
+        ],
+        // entries[topicId][year]["MM-DD"] = { colors: ['id1', 'id2'], note: '' }
+        entries: {}
+      };
+    }
+
+    let state = loadState();
+    let quickPaintOptionId = null;
+    let selectedDateKey = null;
+    let editingTopicId = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        if (!parsed.topics || !parsed.topics.length) return defaultState();
+        return parsed;
+      } catch (e) {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        alert('Storage full or restricted in private browsing mode.');
+      }
+    }
+
+    function getActiveTopic() {
+      return state.topics.find(t => t.id === state.activeTopicId) || state.topics[0];
+    }
+
+    function isValidDate(year, monthIndex, day) {
+      const d = new Date(year, monthIndex, day);
+      return d.getFullYear() === year && d.getMonth() === monthIndex && d.getDate() === day;
+    }
+
+    function formatDateKey(monthIndex, day) {
+      return String(monthIndex + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+    }
+
+    function getEntry(topicId, year, dateKey) {
+      return (((state.entries[topicId] || {})[year] || {})[dateKey]) || { colors: [], note: '' };
+    }
+
+    function setEntry(topicId, year, dateKey, entry) {
+      if (!state.entries[topicId]) state.entries[topicId] = {};
+      if (!state.entries[topicId][year]) state.entries[topicId][year] = {};
+      if ((!entry.colors || entry.colors.length === 0) && (!entry.note || !entry.note.trim())) {
+        delete state.entries[topicId][year][dateKey];
+      } else {
+        state.entries[topicId][year][dateKey] = entry;
+      }
+      saveState();
+    }
+
+    // Render Everything
+    function render() {
+      const topic = getActiveTopic();
+      state.activeTopicId = topic.id;
+      document.getElementById('year-display').textContent = state.currentYear;
+      document.getElementById('active-topic-label').textContent = topic.name + (topic.multi ? ' (Multi-Dot)' : '');
+
+      renderTopicsBar();
+      renderLegend(topic);
+      renderGrid(topic);
+      renderStats(topic);
+    }
+
+    function renderTopicsBar() {
+      const bar = document.getElementById('topics-bar');
+      bar.innerHTML = '';
+      state.topics.forEach(t => {
+        const btn = document.createElement('button');
+        btn.className = 'topic-pill' + (t.id === state.activeTopicId ? ' active' : '');
+        const firstColor = (t.options[0] && t.options[0].color) || '#38bdf8';
+        btn.innerHTML = `<span class="dot-preview" style="background:${firstColor}"></span>${escapeHtml(t.name)}`;
+        btn.onclick = () => {
+          state.activeTopicId = t.id;
+          quickPaintOptionId = null;
+          saveState();
+          render();
+        };
+        bar.appendChild(btn);
+      });
+
+      const addBtn = document.createElement('button');
+      addBtn.className = 'add-topic-pill';
+      addBtn.textContent = '+ New Topic';
+      addBtn.onclick = () => openTopicModal(null);
+      bar.appendChild(addBtn);
+    }
+
+    function renderLegend(topic) {
+      const container = document.getElementById('legend-items');
+      container.innerHTML = '';
+      topic.options.forEach(opt => {
+        const chip = document.createElement('div');
+        chip.className = 'legend-chip' + (quickPaintOptionId === opt.id ? ' paint-selected' : '');
+        chip.innerHTML = `<span class="legend-swatch" style="background:${opt.color}"></span><span>${escapeHtml(opt.label)}</span>`;
+        chip.onclick = () => {
+          quickPaintOptionId = (quickPaintOptionId === opt.id) ? null : opt.id;
+          renderLegend(topic);
+        };
+        container.appendChild(chip);
+      });
+
+      const hint = document.getElementById('mode-hint');
+      const clearPaint = document.getElementById('clear-paint-btn');
+      if (quickPaintOptionId) {
+        const opt = topic.options.find(o => o.id === quickPaintOptionId);
+        hint.innerHTML = `🖌️ <strong>Quick-Paint:</strong> Tap days to toggle "${escapeHtml(opt ? opt.label : '')}"`;
+        clearPaint.style.display = 'inline';
+      } else {
+        hint.textContent = 'Tap any day to log • Tap a color above for Quick-Paint';
+        clearPaint.style.display = 'none';
+      }
+    }
+
+    document.getElementById('clear-paint-btn').onclick = () => {
+      quickPaintOptionId = null;
+      renderLegend(getActiveTopic());
+    };
+
+    function renderGrid(topic) {
+      const table = document.getElementById('pixel-table');
+      table.innerHTML = '';
+
+      const today = new Date();
+      const todayYear = today.getFullYear();
+      const todayKey = formatDateKey(today.getMonth(), today.getDate());
+
+      // Header Row
+      const thead = document.createElement('thead');
+      const hRow = document.createElement('tr');
+      const corner = document.createElement('th');
+      corner.className = 'day-col';
+      hRow.appendChild(corner);
+
+      MONTHS.forEach(m => {
+        const th = document.createElement('th');
+        th.textContent = m;
+        hRow.appendChild(th);
+      });
+      thead.appendChild(hRow);
+      table.appendChild(thead);
+
+      // 31 Days Rows
+      const tbody = document.createElement('tbody');
+      const optionMap = {};
+      topic.options.forEach(o => optionMap[o.id] = o.color);
+
+      for (let day = 1; day <= 31; day++) {
+        const tr = document.createElement('tr');
+        const dayTd = document.createElement('td');
+        dayTd.className = 'day-label';
+        dayTd.textContent = day;
+        tr.appendChild(dayTd);
+
+        for (let m = 0; m < 12; m++) {
+          const td = document.createElement('td');
+          if (!isValidDate(state.currentYear, m, day)) {
+            td.className = 'cell invalid';
+            tr.appendChild(td);
+            continue;
+          }
+
+          const dateKey = formatDateKey(m, day);
+          const entry = getEntry(topic.id, state.currentYear, dateKey);
+          const validColors = (entry.colors || []).filter(cid => optionMap[cid]);
+
+          td.className = 'cell';
+          if (state.currentYear === todayYear && dateKey === todayKey) {
+            td.classList.add('today');
+          }
+          if (entry.note && entry.note.trim()) {
+            td.classList.add('has-note');
+          }
+
+          if (validColors.length === 1) {
+            td.style.background = optionMap[validColors[0]];
+          } else if (validColors.length > 1) {
+            const dotsWrap = document.createElement('div');
+            dotsWrap.className = 'dots-container';
+            validColors.forEach(cid => {
+              const dot = document.createElement('span');
+              dot.className = 'mini-dot';
+              dot.style.background = optionMap[cid];
+              dotsWrap.appendChild(dot);
+            });
+            td.appendChild(dotsWrap);
+          }
+
+          td.onclick = () => handleCellTap(m, day, dateKey);
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+    }
+
+    function renderStats(topic) {
+      const bar = document.getElementById('stats-bar');
+      bar.innerHTML = '';
+      const yearData = (state.entries[topic.id] || {})[state.currentYear] || {};
+      const counts = {};
+      topic.options.forEach(o => counts[o.id] = 0);
+
+      let totalLoggedDays = 0;
+      Object.values(yearData).forEach(entry => {
+        if (entry.colors && entry.colors.length) {
+          totalLoggedDays++;
+          entry.colors.forEach(cid => {
+            if (counts[cid] !== undefined) counts[cid]++;
+          });
+        }
+      });
+
+      const totalPill = document.createElement('div');
+      totalPill.className = 'stat-pill';
+      totalPill.innerHTML = `<strong>${totalLoggedDays}</strong> <span style="color:var(--muted)">days logged</span>`;
+      bar.appendChild(totalPill);
+
+      topic.options.forEach(opt => {
+        const pill = document.createElement('div');
+        pill.className = 'stat-pill';
+        pill.innerHTML = `<span class="legend-swatch" style="background:${opt.color}"></span><span>${escapeHtml(opt.label)}:</span><strong>${counts[opt.id]}</strong>`;
+        bar.appendChild(pill);
+      });
+    }
+
+    function handleCellTap(monthIndex, day, dateKey) {
+      const topic = getActiveTopic();
+      if (quickPaintOptionId) {
+        const entry = getEntry(topic.id, state.currentYear, dateKey);
+        let colors = [...(entry.colors || [])];
+        if (colors.includes(quickPaintOptionId)) {
+          colors = colors.filter(c => c !== quickPaintOptionId);
+        } else {
+          colors = topic.multi ? [...colors, quickPaintOptionId] : [quickPaintOptionId];
+        }
+        setEntry(topic.id, state.currentYear, dateKey, { colors, note: entry.note || '' });
+        renderGrid(topic);
+        renderStats(topic);
+        return;
+      }
+
+      selectedDateKey = dateKey;
+      document.getElementById('day-modal-title').textContent = `${FULL_MONTHS[monthIndex]} ${day}, ${state.currentYear}`;
+      document.getElementById('day-modal-sub').textContent = topic.multi
+        ? 'Tap to toggle one or more dots for this day:'
+        : 'Choose a status for this day:';
+
+      const entry = getEntry(topic.id, state.currentYear, dateKey);
+      let tempColors = [...(entry.colors || [])];
+      document.getElementById('day-note').value = entry.note || '';
+
+      const list = document.getElementById('day-options');
+      function renderModalOptions() {
+        list.innerHTML = '';
+        topic.options.forEach(opt => {
+          const btn = document.createElement('button');
+          const isSel = tempColors.includes(opt.id);
+          btn.className = 'option-btn' + (isSel ? ' selected' : '');
+          btn.innerHTML = `
+            <span class="option-left">
+              <span class="option-swatch" style="background:${opt.color}"></span>
+              <span>${escapeHtml(opt.label)}</span>
+            </span>
+            <span>${isSel ? '✓' : ''}</span>
+          `;
+          btn.onclick = () => {
+            if (topic.multi) {
+              tempColors = isSel ? tempColors.filter(c => c !== opt.id) : [...tempColors, opt.id];
+            } else {
+              tempColors = isSel ? [] : [opt.id];
+            }
+            renderModalOptions();
+          };
+          list.appendChild(btn);
+        });
+      }
+      renderModalOptions();
+
+      document.getElementById('save-day-btn').onclick = () => {
+        setEntry(topic.id, state.currentYear, selectedDateKey, {
+          colors: tempColors,
+          note: document.getElementById('day-note').value
+        });
+        closeModal('day-modal');
+        renderGrid(topic);
+        renderStats(topic);
+      };
+
+      document.getElementById('clear-day-btn').onclick = () => {
+        setEntry(topic.id, state.currentYear, selectedDateKey, { colors: [], note: '' });
+        closeModal('day-modal');
+        renderGrid(topic);
+        renderStats(topic);
+      };
+
+      openModal('day-modal');
+    }
+
+    // Topic Modal (Create / Edit)
+    let draftOptions = [];
+    const DEFAULT_PALETTE = ['#10b981', '#38bdf8', '#facc15', '#fb923c', '#f43f5e', '#a78bfa', '#2dd4bf', '#f472b6'];
+
+    function openTopicModal(topicId) {
+      editingTopicId = topicId;
+      const isNew = !topicId;
+      document.getElementById('topic-modal-title').textContent = isNew ? 'Create New Topic' : 'Edit Topic';
+      document.getElementById('presets-section').style.display = isNew ? 'block' : 'none';
+      document.getElementById('delete-topic-btn').style.display = (!isNew && state.topics.length > 1) ? 'block' : 'none';
+
+      if (isNew) {
+        document.getElementById('topic-name-input').value = '';
+        document.getElementById('topic-multi-check').checked = true;
+        draftOptions = [
+          { id: 'opt_' + Date.now() + '_1', label: 'Completed', color: '#10b981' },
+          { id: 'opt_' + Date.now() + '_2', label: 'Partial', color: '#facc15' }
+        ];
+        renderPresets();
+      } else {
+        const topic = state.topics.find(t => t.id === topicId);
+        document.getElementById('topic-name-input').value = topic.name;
+        document.getElementById('topic-multi-check').checked = !!topic.multi;
+        draftOptions = JSON.parse(JSON.stringify(topic.options));
+      }
+
+      renderTopicOptionsEditor();
+      openModal('topic-modal');
+    }
+
+    function renderPresets() {
+      const wrap = document.getElementById('preset-pills');
+      wrap.innerHTML = '';
+      TOPIC_PRESETS.forEach(p => {
+        const b = document.createElement('button');
+        b.className = 'preset-btn';
+        b.textContent = p.name;
+        b.onclick = () => {
+          document.getElementById('topic-name-input').value = p.name;
+          document.getElementById('topic-multi-check').checked = p.multi;
+          draftOptions = p.options.map((o, i) => ({
+            id: 'opt_' + Date.now() + '_' + i,
+            label: o.label,
+            color: o.color
+          }));
+          renderTopicOptionsEditor();
+        };
+        wrap.appendChild(b);
+      });
+    }
+
+    function renderTopicOptionsEditor() {
+      const container = document.getElementById('topic-options-editor');
+      container.innerHTML = '';
+      draftOptions.forEach((opt, idx) => {
+        const row = document.createElement('div');
+        row.className = 'edit-option-row';
+
+        const colorInput = document.createElement('input');
+        colorInput.type = 'color';
+        colorInput.value = opt.color;
+        colorInput.oninput = (e) => { draftOptions[idx].color = e.target.value; };
+
+        const textInput = document.createElement('input');
+        textInput.type = 'text';
+        textInput.value = opt.label;
+        textInput.placeholder = 'Label name';
+        textInput.oninput = (e) => { draftOptions[idx].label = e.target.value; };
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'icon-btn';
+        delBtn.textContent = '✕';
+        delBtn.onclick = () => {
+          if (draftOptions.length <= 1) return;
+          draftOptions.splice(idx, 1);
+          renderTopicOptionsEditor();
+        };
+
+        row.appendChild(colorInput);
+        row.appendChild(textInput);
+        row.appendChild(delBtn);
+        container.appendChild(row);
+      });
+    }
+
+    document.getElementById('add-option-btn').onclick = () => {
+      const nextColor = DEFAULT_PALETTE[draftOptions.length % DEFAULT_PALETTE.length];
+      draftOptions.push({
+        id: 'opt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        label: 'Option ' + (draftOptions.length + 1),
+        color: nextColor
+      });
+      renderTopicOptionsEditor();
+    };
+
+    document.getElementById('save-topic-btn').onclick = () => {
+      const name = document.getElementById('topic-name-input').value.trim() || 'Untitled Topic';
+      const multi = document.getElementById('topic-multi-check').checked;
+      const cleanOptions = draftOptions
+        .filter(o => o.label.trim())
+        .map(o => ({ id: o.id, label: o.label.trim(), color: o.color }));
+
+      if (!cleanOptions.length) return;
+
+      if (editingTopicId) {
+        const idx = state.topics.findIndex(t => t.id === editingTopicId);
+        if (idx !== -1) {
+          state.topics[idx] = { ...state.topics[idx], name, multi, options: cleanOptions };
+        }
+      } else {
+        const newId = 'topic_' + Date.now();
+        state.topics.push({ id: newId, name, multi, options: cleanOptions });
+        state.activeTopicId = newId;
+      }
+
+      quickPaintOptionId = null;
+      saveState();
+      closeModal('topic-modal');
+      render();
+    };
+
+    document.getElementById('delete-topic-btn').onclick = () => {
+      if (!editingTopicId || state.topics.length <= 1) return;
+      state.topics = state.topics.filter(t => t.id !== editingTopicId);
+      delete state.entries[editingTopicId];
+      state.activeTopicId = state.topics[0].id;
+      quickPaintOptionId = null;
+      saveState();
+      closeModal('topic-modal');
+      render();
+    };
+
+    document.getElementById('edit-topic-btn').onclick = () => openTopicModal(getActiveTopic().id);
+
+    // Year Navigation
+    document.getElementById('prev-year').onclick = () => {
+      state.currentYear--;
+      saveState();
+      render();
+    };
+    document.getElementById('next-year').onclick = () => {
+      state.currentYear++;
+      saveState();
+      render();
+    };
+
+    // Backup & Restore
+    document.getElementById('backup-btn').onclick = () => openModal('backup-modal');
+
+    document.getElementById('export-btn').onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `year-in-pixels-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    document.getElementById('import-btn').onclick = () => document.getElementById('import-file').click();
+    document.getElementById('import-file').onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          if (imported && Array.isArray(imported.topics) && imported.entries) {
+            state = imported;
+            saveState();
+            closeModal('backup-modal');
+            render();
+            alert('Backup restored!');
+          } else {
+            alert('Invalid backup file.');
+          }
+        } catch (err) {
+          alert('Could not read JSON backup file.');
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    // Modal Helpers
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.onclick = () => closeModal(btn.getAttribute('data-close'));
+    });
+    document.querySelectorAll('.modal-backdrop').forEach(bg => {
+      bg.onclick = (e) => { if (e.target === bg) bg.classList.remove('open'); };
+    });
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    render();
+  </script>
+</body>
+</html>
