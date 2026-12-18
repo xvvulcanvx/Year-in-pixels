@@ -4319,12 +4319,12 @@
     clearTimelapsePreview();
     const canvas = document.getElementById('poster-canvas');
     if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
-      return showToast('Timelapse recording is not supported in this browser — use Save PNG');
+      return showToast('Timelapse recording is not supported in this browser — use Share / Save');
     }
 
     const mimeCandidates = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
     const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
-    if (!mimeType) return showToast('No supported video codec found — use Save PNG');
+    if (!mimeType) return showToast('No supported video codec found — use Share / Save');
 
     const btn = document.getElementById('poster-timelapse-btn');
     const origText = btn.textContent;
@@ -4410,7 +4410,6 @@
     }
   }
 
-  document.getElementById('poster-download-btn').onclick = downloadPosterPng;
   document.getElementById('poster-timelapse-btn').onclick = exportTimelapseVideo;
   document.getElementById('poster-video-back-btn').onclick = clearTimelapsePreview;
   document.getElementById('poster-video-download-btn').onclick = downloadTimelapseVideo;
@@ -4431,7 +4430,7 @@
       const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
       const file = new File([blob], `huelet-${state.currentYear}.png`, { type: 'image/png' });
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: `My ${state.currentYear} in Pixels` });
+        await navigator.share({ files: [file], title: `My ${state.currentYear} on Huelet` });
         return;
       }
     } catch (e) { if (e && e.name === 'AbortError') return; }
