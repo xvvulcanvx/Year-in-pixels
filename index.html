@@ -1,647 +1,304 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="obsidian" data-pixel-style="rounded" data-pixel-anim="pop">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Year in Pixels" />
+  <meta name="apple-mobile-web-app-title" content="Huelet" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>Year in Pixels — Multi-Topic Offline Tracker</title>
-  <link id="manifest-link" rel="manifest" />
-  <link id="apple-icon-link" rel="apple-touch-icon" />
-  <link id="favicon-link" rel="icon" type="image/png" />
-  <style>
-    :root {
-      --bg: #0b1120;
-      --surface: #131c31;
-      --surface-2: #1c2842;
-      --border: #273654;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --danger: #f43f5e;
-      --empty-cell: #192338;
-      --invalid-cell: #080d18;
-      --radius: 14px;
-      --safe-top: env(safe-area-inset-top, 0px);
-      --safe-bottom: env(safe-area-inset-bottom, 0px);
-    }
-
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-    }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      min-height: 100dvh;
-      overflow-x: hidden;
-    }
-
-    body {
-      padding-top: calc(12px + var(--safe-top));
-      padding-bottom: calc(84px + var(--safe-bottom));
-      padding-left: 12px;
-      padding-right: 12px;
-    }
-
-    .container {
-      max-width: 720px;
-      margin: 0 auto;
-    }
-
-    /* Header */
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
-    .title-group h1 {
-      font-size: 1.25rem;
-      font-weight: 700;
-      margin: 0;
-      letter-spacing: -0.02em;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .offline-badge {
-      font-size: 0.68rem;
-      font-weight: 600;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: rgba(16, 185, 129, 0.16);
-      color: #34d399;
-      border: 1px solid rgba(52, 211, 153, 0.3);
-    }
-
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .year-selector {
-      display: flex;
-      align-items: center;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 2px;
-    }
-
-    .year-selector button {
-      background: transparent;
-      border: none;
-      color: var(--text);
-      font-size: 0.95rem;
-      padding: 5px 9px;
-      cursor: pointer;
-      border-radius: 7px;
-    }
-
-    .year-selector button:active {
-      background: var(--surface-2);
-    }
-
-    .year-selector span {
-      font-weight: 700;
-      font-size: 0.92rem;
-      padding: 0 4px;
-      min-width: 44px;
-      text-align: center;
-    }
-
-    .icon-btn {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 10px;
-      padding: 7px 10px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-
-    .icon-btn:active {
-      background: var(--surface-2);
-    }
-
-    /* Topic Tabs */
-    .topics-bar {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      overflow-x: auto;
-      padding-bottom: 6px;
-      margin-bottom: 10px;
-      scrollbar-width: none;
-    }
-    .topics-bar::-webkit-scrollbar { display: none; }
-
-    .topic-pill {
-      flex: 0 0 auto;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 13px;
-      border-radius: 999px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      font-size: 0.84rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .topic-pill.active {
-      background: var(--accent);
-      color: #06121e;
-      border-color: var(--accent);
-    }
-
-    .topic-pill .dot-preview {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-    }
-
-    .add-topic-pill {
-      flex: 0 0 auto;
-      padding: 7px 12px;
-      border-radius: 999px;
-      background: transparent;
-      border: 1px dashed var(--border);
-      color: var(--accent);
-      font-size: 0.84rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    /* Legend & Topic Controls */
-    .legend-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 10px 12px;
-      margin-bottom: 12px;
-    }
-
-    .legend-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 8px;
-    }
-
-    .legend-title {
-      font-size: 0.82rem;
-      font-weight: 700;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-
-    .edit-topic-link {
-      background: none;
-      border: none;
-      color: var(--accent);
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-      padding: 2px 4px;
-    }
-
-    .legend-items {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .legend-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 10px;
-      border-radius: 8px;
-      background: var(--surface-2);
-      border: 1px solid transparent;
-      font-size: 0.8rem;
-      font-weight: 500;
-      color: var(--text);
-      cursor: pointer;
-    }
-
-    .legend-chip.paint-selected {
-      border-color: #fff;
-      box-shadow: 0 0 0 1px #fff;
-    }
-
-    .legend-swatch {
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    .paint-hint {
-      font-size: 0.74rem;
-      color: var(--muted);
-      margin-top: 7px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    /* 12x31 Grid */
-    .grid-wrapper {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 10px 8px;
-      overflow-x: auto;
-    }
-
-    .pixel-table {
-      width: 100%;
-      border-collapse: separate;
-      border-spacing: 3px;
-      table-layout: fixed;
-    }
-
-    .pixel-table th {
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: var(--muted);
-      text-align: center;
-      padding-bottom: 4px;
-    }
-
-    .pixel-table th.day-col {
-      width: 22px;
-      text-align: right;
-      padding-right: 4px;
-    }
-
-    .day-label {
-      font-size: 0.68rem;
-      font-weight: 600;
-      color: var(--muted);
-      text-align: right;
-      padding-right: 4px;
-    }
-
-    .cell {
-      height: 22px;
-      border-radius: 5px;
-      background: var(--empty-cell);
-      cursor: pointer;
-      position: relative;
-      transition: transform 0.08s ease;
-      padding: 1px;
-    }
-
-    .cell:active {
-      transform: scale(0.88);
-    }
-
-    .cell.invalid {
-      background: var(--invalid-cell);
-      cursor: default;
-      opacity: 0.35;
-    }
-
-    .cell.today {
-      box-shadow: inset 0 0 0 1.5px #ffffff;
-    }
-
-    .cell.has-note::after {
-      content: "";
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      width: 4px;
-      height: 4px;
-      border-radius: 50%;
-      background: #ffffff;
-      box-shadow: 0 0 2px #000;
-    }
-
-    /* Multi-dot layout inside a single cell */
-    .dots-container {
-      width: 100%;
-      height: 100%;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 1.5px;
-    }
-
-    .mini-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-    }
-
-    .mini-dot.single-fill {
-      width: 100%;
-      height: 100%;
-      border-radius: 4px;
-    }
-
-    /* Stats Summary */
-    .stats-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    .stat-pill {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 6px 10px;
-      font-size: 0.78rem;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    /* Modal */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(3, 7, 18, 0.78);
-      backdrop-filter: blur(4px);
-      display: none;
-      align-items: flex-end;
-      justify-content: center;
-      z-index: 100;
-      padding: 12px;
-    }
-
-    .modal-backdrop.open {
-      display: flex;
-    }
-
-    @media (min-width: 600px) {
-      .modal-backdrop {
-        align-items: center;
-      }
-    }
-
-    .modal {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      width: 100%;
-      max-width: 440px;
-      max-height: 88dvh;
-      overflow-y: auto;
-      padding: 18px;
-      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
-      animation: slideUp 0.18s ease-out;
-    }
-
-    @keyframes slideUp {
-      from { transform: translateY(18px); opacity: 0; }
-      to { transform: translateY(0); opacity: 1; }
-    }
-
-    .modal-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
-    }
-
-    .modal-header h2 {
-      margin: 0;
-      font-size: 1.08rem;
-    }
-
-    .close-btn {
-      background: var(--surface-2);
-      border: none;
-      color: var(--text);
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      font-size: 1.1rem;
-      cursor: pointer;
-    }
-
-    .option-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-
-    .option-btn {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      width: 100%;
-      padding: 11px 13px;
-      border-radius: 11px;
-      background: var(--surface-2);
-      border: 1.5px solid transparent;
-      color: var(--text);
-      font-size: 0.92rem;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: left;
-    }
-
-    .option-btn.selected {
-      border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.12);
-    }
-
-    .option-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .option-swatch {
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-    }
-
-    textarea, input[type="text"] {
-      width: 100%;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      color: var(--text);
-      padding: 10px 12px;
-      font-size: 0.92rem;
-      font-family: inherit;
-      user-select: text;
-    }
-
-    textarea:focus, input[type="text"]:focus {
-      outline: none;
-      border-color: var(--accent);
-    }
-
-    .btn-row {
-      display: flex;
-      gap: 8px;
-      margin-top: 14px;
-    }
-
-    .btn {
-      flex: 1;
-      padding: 11px 14px;
-      border-radius: 10px;
-      border: none;
-      font-weight: 700;
-      font-size: 0.9rem;
-      cursor: pointer;
-    }
-
-    .btn-primary {
-      background: var(--accent);
-      color: #06121e;
-    }
-
-    .btn-secondary {
-      background: var(--surface-2);
-      color: var(--text);
-    }
-
-    .btn-danger {
-      background: rgba(244, 63, 94, 0.15);
-      color: #fb7185;
-      border: 1px solid rgba(244, 63, 94, 0.35);
-    }
-
-    /* Topic Editor rows */
-    .edit-option-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-
-    input[type="color"] {
-      width: 38px;
-      height: 38px;
-      border: none;
-      border-radius: 8px;
-      background: transparent;
-      cursor: pointer;
-      padding: 0;
-    }
-
-    .preset-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 12px;
-    }
-
-    .preset-btn {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 8px;
-      padding: 5px 9px;
-      font-size: 0.76rem;
-      cursor: pointer;
-    }
-
-    .help-box {
-      font-size: 0.84rem;
-      line-height: 1.5;
-      color: var(--muted);
-    }
-
-    .help-box strong {
-      color: var(--text);
-    }
-
-    .help-box ol {
-      padding-left: 18px;
-      margin: 8px 0;
-    }
-  </style>
+  <meta name="theme-color" id="meta-theme-color" content="#0f0f11" />
+  <title>Huelet — Your Year in Pixels</title>
+  <link id="manifest-link" rel="manifest" href="./manifest.json" />
+  <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
+  <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="title-group">
-        <h1>Year in Pixels <span class="offline-badge">100% Offline</span></h1>
-      </div>
-      <div class="header-actions">
-        <div class="year-selector">
-          <button id="prev-year" aria-label="Previous year">‹</button>
-          <span id="year-display">2026</span>
-          <button id="next-year" aria-label="Next year">›</button>
+  <div class="app-shell">
+    <!-- Single-row non-wrapping Header -->
+    <header class="top-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span style="background:linear-gradient(180deg,#4ecea0,#2ea87e)"></span>
+          <span style="background:linear-gradient(180deg,#f7ce8a,#e5b368)"></span>
+          <span style="background:linear-gradient(180deg,#f49a80,#e07a5f)"></span>
+          <span class="brand-mark-hero" style="background:linear-gradient(180deg,#ba9cf0,#9d7cd8)"><svg viewBox="0 0 16 16" fill="#fffdf8" aria-hidden="true"><path d="M8 1.5L9.7 6.3L14.5 8L9.7 9.7L8 14.5L6.3 9.7L1.5 8L6.3 6.3Z"/></svg></span>
         </div>
-        <button class="icon-btn" id="backup-btn" title="Backup & Install Info">⚙️</button>
+        <div class="brand-text">
+          <h1>Huelet</h1>
+          <span class="brand-sub"><span class="status-dot"></span>100% Offline</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="year-selector" aria-label="Select year">
+          <button id="prev-year" aria-label="Previous year">
+            <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <span id="year-display"></span>
+          <button id="next-year" aria-label="Next year">
+            <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+        </div>
+
+        <button class="icon-btn" id="appearance-btn" title="Themes & Pixel Style" aria-label="Themes and Pixel Style">
+          <svg viewBox="0 0 24 24">
+            <circle cx="13.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/>
+            <circle cx="17.5" cy="10.5" r=".9" fill="currentColor" stroke="none"/>
+            <circle cx="8.5" cy="7.5" r=".9" fill="currentColor" stroke="none"/>
+            <circle cx="6.5" cy="12.5" r=".9" fill="currentColor" stroke="none"/>
+            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.68 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/>
+          </svg>
+        </button>
+
+        <button class="icon-btn" id="backup-btn" title="Settings, Reminders & Backup" aria-label="Settings, Reminders and Backup">
+          <svg viewBox="0 0 24 24">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
       </div>
     </header>
 
-    <!-- Topic Switcher Tabs -->
-    <div class="topics-bar" id="topics-bar"></div>
-
-    <!-- Active Topic Legend -->
-    <div class="legend-card">
-      <div class="legend-header">
-        <span class="legend-title" id="active-topic-label">Mood</span>
-        <button class="edit-topic-link" id="edit-topic-btn">Edit Topic / Colors</button>
-      </div>
-      <div class="legend-items" id="legend-items"></div>
-      <div class="paint-hint">
-        <span id="mode-hint">Tap any day to log • Tap a color above for Quick-Paint</span>
-        <button class="edit-topic-link" id="clear-paint-btn" style="display:none;">Exit Quick-Paint</button>
+    <!-- Gentle Evening Check-In Banner -->
+    <div class="reminder-banner" id="reminder-banner" role="region" aria-label="Daily Check-In Reminder">
+      <span id="reminder-banner-text">Time for your daily pixel check-in.</span>
+      <div class="reminder-banner-actions">
+        <button class="reminder-log-btn" id="reminder-log-now">Log Today</button>
+        <button class="reminder-dismiss-btn" id="reminder-dismiss" aria-label="Dismiss reminder">×</button>
       </div>
     </div>
 
-    <!-- 12 x 31 Year Grid -->
-    <div class="grid-wrapper">
-      <table class="pixel-table" id="pixel-table"></table>
+    <!-- Automatic Monthly Drop Recap Banner -->
+    <div class="reminder-banner monthly-drop-banner" id="monthly-drop-banner" role="region" aria-label="Monthly Wrap-Up Ready">
+      <span id="monthly-drop-text">✨ Your monthly wrap-up on Huelet is ready.</span>
+      <div class="reminder-banner-actions">
+        <button class="reminder-log-btn" id="monthly-drop-open">View Wrap</button>
+        <button class="reminder-dismiss-btn" id="monthly-drop-dismiss" aria-label="Dismiss monthly wrap">×</button>
+      </div>
     </div>
 
-    <!-- Yearly Counts -->
-    <div class="stats-bar" id="stats-bar"></div>
+    <!-- Topics + Scroll Arrows + Pinned +Topic & Log Today -->
+    <div class="topics-row">
+      <div class="topics-scroll-wrap">
+        <button type="button" class="topics-scroll-btn left" id="topics-scroll-left" aria-label="Scroll topics left">‹</button>
+        <div class="topics-bar" id="topics-bar"></div>
+        <button type="button" class="topics-scroll-btn right" id="topics-scroll-right" aria-label="Scroll topics right">›</button>
+      </div>
+      <button type="button" class="add-topic-pill" id="add-topic-btn" title="Create new topic">+ Topic</button>
+      <button type="button" class="today-cta" id="log-today-btn" title="Log today's pixel">
+        <span class="today-dot" id="today-cta-dot"></span>
+        <span id="today-cta-label">Log Today</span>
+      </button>
+    </div>
+
+    <!-- Adaptive Bento Workspace -->
+    <main class="workspace">
+      <div class="side-column">
+        <!-- Legend & Quick-Paint -->
+        <section class="card legend-card" id="legend-card">
+          <div class="card-header">
+            <span class="card-kicker">
+              <span id="active-topic-label">Mood</span>
+              <span class="mode-pill" id="active-topic-mode" style="display:none;">Multi-Dot</span>
+            </span>
+            <button class="text-link" id="edit-topic-btn">Edit Topic</button>
+          </div>
+          <div class="legend-items" id="legend-items"></div>
+          <div class="paint-bar" id="paint-bar">
+            <span class="paint-active-label" id="mode-hint">Tap a day to log • Tap a color to Quick-Paint</span>
+            <button class="exit-paint-btn" id="clear-paint-btn" style="display:none;">Done</button>
+          </div>
+        </section>
+
+        <!-- Streaks, Insights & On-Device Smart Patterns -->
+        <section class="card insights-card" id="insights-card">
+          <div class="card-header">
+            <span class="card-kicker" id="insights-kicker">Insights</span>
+            <div class="seg-tabs" role="tablist" aria-label="Insights view">
+              <button class="seg-tab active" id="tab-overview" role="tab" aria-selected="true">Overview</button>
+              <button class="seg-tab" id="tab-patterns" role="tab" aria-selected="false">Patterns</button>
+            </div>
+          </div>
+
+          <div id="insights-overview-pane">
+            <div class="kpi-grid" id="kpi-grid"></div>
+            <div class="breakdown-list" id="breakdown-list"></div>
+            <div class="monthly-section">
+              <div class="monthly-title">
+                <span>Monthly Activity</span>
+                <span id="best-month-label">—</span>
+              </div>
+              <div class="monthly-bars" id="monthly-bars"></div>
+            </div>
+          </div>
+
+          <div id="insights-patterns-pane" style="display:none;">
+            <div class="patterns-list" id="patterns-list"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 12 x 31 Pixel Grid -->
+      <section class="card grid-card grid-column">
+        <div class="grid-topbar">
+          <div class="grid-year-label">
+            <span id="grid-heading">2026 · Mood</span>
+            <span class="grid-year-sub" id="grid-sub-count">0 days</span>
+          </div>
+          <div class="grid-actions">
+            <div class="seg-tabs" id="view-mode-tabs" role="tablist" aria-label="View mode">
+              <button class="seg-tab active" id="view-grid-btn" role="tab" aria-selected="true">Year</button>
+              <button class="seg-tab" id="view-month-btn" role="tab" aria-selected="false">Month</button>
+              <button class="seg-tab" id="view-shelf-btn" role="tab" aria-selected="false" style="display:none;">Shelf</button>
+            </div>
+            <button class="mini-action-btn" id="jump-today-year" style="display:none;">Today</button>
+            <button class="mini-action-btn" id="memories-btn" title="Memories & Photo Vault">
+              <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <span id="memories-btn-label">Memories</span>
+            </button>
+            <button class="mini-action-btn" id="poster-btn" title="Create Shareable Poster or Timelapse Video">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              <span>Poster</span>
+            </button>
+            <button class="mini-action-btn" id="partner-btn" title="Share & Compare with Partner">
+              <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span>Partner</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Active Partner Split Strip -->
+        <div class="partner-strip" id="partner-strip">
+          <div class="partner-strip-meta">
+            <strong id="partner-strip-name">Comparing with Partner</strong>
+            <span class="partner-badge" id="partner-strip-match">—</span>
+            <span style="color:var(--muted);" id="partner-strip-legend">Left: You · Right: Partner</span>
+          </div>
+          <div style="display:inline-flex;align-items:center;gap:10px;flex-shrink:0;">
+            <button class="text-link" id="partner-share-poster-btn">Share Poster</button>
+            <button class="text-link" id="exit-partner-compare">Exit</button>
+          </div>
+        </div>
+
+        <div class="pixel-grid" id="pixel-grid" role="grid" aria-label="Huelet calendar grid"></div>
+
+        <!-- Focused Month Calendar View -->
+        <div class="month-view" id="month-view">
+          <div class="mcal-header">
+            <div class="mcal-nav">
+              <button type="button" class="day-step-btn" id="mcal-prev" aria-label="Previous month">‹</button>
+              <span class="mcal-month-title" id="mcal-title">January 2027</span>
+              <button type="button" class="day-step-btn" id="mcal-next" aria-label="Next month">›</button>
+            </div>
+            <div class="mcal-meta">
+              <span class="mcal-count" id="mcal-count">0 days</span>
+              <button type="button" class="text-link" id="mcal-this-month">This Month</button>
+            </div>
+          </div>
+          <div class="mcal-weekdays">
+            <div class="mcal-wd">Sun</div><div class="mcal-wd">Mon</div><div class="mcal-wd">Tue</div>
+            <div class="mcal-wd">Wed</div><div class="mcal-wd">Thu</div><div class="mcal-wd">Fri</div><div class="mcal-wd">Sat</div>
+          </div>
+          <div class="mcal-grid" id="mcal-grid"></div>
+        </div>
+
+        <!-- Visual Poster / Cover Wall Shelf (for Movies, Books, Games, Music) -->
+        <div class="media-shelf" id="media-shelf">
+          <!-- Currently Reading / Playing 1-Tap Repeat Pin -->
+          <div class="continue-pin" id="continue-pin">
+            <div class="continue-pin-left">
+              <img class="continue-pin-thumb" id="continue-pin-thumb" alt="" style="display:none;" />
+              <div class="continue-pin-text">
+                <div class="continue-pin-kicker" id="continue-pin-kicker">Currently Reading</div>
+                <div class="continue-pin-title" id="continue-pin-title">Dune</div>
+              </div>
+            </div>
+            <button type="button" class="continue-pin-btn" id="continue-pin-btn">+ Log Today</button>
+          </div>
+          <div class="shelf-toolbar">
+            <div class="shelf-filters" id="shelf-filters"></div>
+            <div class="shelf-controls-right">
+              <input type="text" class="shelf-search-input" id="shelf-search" placeholder="Filter..." aria-label="Filter shelf titles" />
+              <select class="shelf-sort-select" id="shelf-sort" aria-label="Sort shelf">
+                <option value="newest">Newest</option>
+                <option value="rating">Top Rated</option>
+                <option value="az">A–Z</option>
+              </select>
+              <span style="font-size:0.7rem;color:var(--muted);white-space:nowrap;" id="shelf-count-label"></span>
+            </div>
+          </div>
+          <div class="shelf-scroll" id="shelf-scroll">
+            <div class="shelf-grid" id="shelf-grid"></div>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
 
-  <!-- Day Log Modal -->
+  <!-- Day Log Modal (with Highlight + Photo of the Day) -->
   <div class="modal-backdrop" id="day-modal">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="day-modal-title">
       <div class="modal-header">
-        <h2 id="day-modal-title">December 11, 2026</h2>
-        <button class="close-btn" data-close="day-modal">×</button>
+        <div class="day-nav-wrap">
+          <button class="day-step-btn" id="prev-day-btn" title="Previous day" aria-label="Previous day">‹</button>
+          <h2 id="day-modal-title">December 17, 2026</h2>
+          <button class="day-step-btn" id="next-day-btn" title="Next day" aria-label="Next day">›</button>
+        </div>
+        <button class="close-btn" data-close="day-modal" aria-label="Close">×</button>
       </div>
-      <p style="font-size:0.8rem; color:var(--muted); margin-top:-6px; margin-bottom:10px;" id="day-modal-sub">
-        Select one or more items for this day:
-      </p>
+      <p class="modal-sub" id="day-modal-sub">Choose a status for this day:</p>
       <div class="option-list" id="day-options"></div>
-      <label style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:5px;">Daily Note (optional)</label>
-      <textarea id="day-note" rows="2" placeholder="Add a quick note about today..."></textarea>
+
+      <label class="field-label" for="day-highlight" id="day-highlight-label">Song of the Day (optional)</label>
+      <div class="highlight-input-row">
+        <input type="text" id="day-highlight" placeholder="e.g. Midnight City, or paste Spotify/Apple link..." />
+        <button type="button" class="find-cover-btn" id="find-cover-btn" title="Search for a song, movie, show, book, or game">
+          <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>Search</span>
+        </button>
+      </div>
+
+      <!-- Optional Author / Artist / Year refinement field for media topics -->
+      <div id="day-creator-wrap" style="display:none; margin-bottom:10px;">
+        <label class="field-label" for="day-creator" id="day-creator-label">Artist (optional)</label>
+        <input type="text" id="day-creator" placeholder="e.g. M83, Frank Ocean..." />
+      </div>
+
+      <!-- Inline Cover Art Picker Tray -->
+      <div class="cover-picker-tray" id="cover-picker-tray">
+        <div class="cover-picker-head">
+          <span id="cover-picker-status">Searching...</span>
+          <button type="button" class="text-link" id="close-cover-picker">Hide</button>
+        </div>
+        <div class="cover-results-row" id="cover-results-row"></div>
+      </div>
+
+      <label class="field-label" for="day-note" id="day-note-label">Daily Note (optional)</label>
+      <textarea id="day-note" rows="2" placeholder="Add a quick memory or note..."></textarea>
+
+      <!-- Photo / Cover of the Day Vault -->
+      <div class="photo-box" id="day-photo-box">
+        <input type="file" id="day-photo-input" accept="image/*" style="display:none;" />
+        <div id="day-photo-empty-actions" style="display:flex; gap:6px;">
+          <button type="button" class="photo-upload-btn" id="day-photo-add-btn" style="flex:1;">
+            <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span id="day-photo-add-label">Upload Photo / Cover</span>
+          </button>
+        </div>
+        <div class="photo-preview-wrap" id="day-photo-preview-wrap" style="display:none;">
+          <img class="photo-thumb" id="day-photo-thumb" alt="Cover or photo of the day" />
+          <div class="photo-preview-actions">
+            <span id="day-photo-caption">Saved locally · Tap to zoom</span>
+            <div class="photo-mini-btns">
+              <button type="button" class="btn-secondary" id="day-photo-replace-btn">Upload</button>
+              <button type="button" class="btn-danger" id="day-photo-remove-btn">Remove</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="btn-row">
         <button class="btn btn-danger" id="clear-day-btn">Clear Day</button>
         <button class="btn btn-primary" id="save-day-btn">Done</button>
@@ -649,28 +306,206 @@
     </div>
   </div>
 
+  <!-- Memories Vault Modal -->
+  <div class="modal-backdrop" id="memories-modal">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="memories-modal-title">
+      <div class="modal-header">
+        <h2 id="memories-modal-title">Memories Vault</h2>
+        <button class="close-btn" data-close="memories-modal" aria-label="Close">×</button>
+      </div>
+      <div class="memories-toolbar">
+        <div class="seg-tabs full" id="memories-scope-tabs" style="margin-bottom:8px;">
+          <button type="button" class="seg-tab active" id="memories-scope-topic">This Topic</button>
+          <button type="button" class="seg-tab" id="memories-scope-all">All Topics &amp; Years</button>
+        </div>
+        <input type="text" id="memories-search" placeholder="Search songs, titles, or notes..." />
+        <div class="filter-chips" id="memories-filters" style="flex-wrap:wrap;">
+          <button type="button" class="filter-chip active" data-filter="all">All</button>
+          <button type="button" class="filter-chip" data-filter="photos">Covers &amp; Photos</button>
+          <button type="button" class="filter-chip" data-filter="notes">Notes &amp; Titles</button>
+          <button type="button" class="filter-chip" data-filter="soundtrack">♫ Soundtrack</button>
+        </div>
+      </div>
+      <div class="memories-feed" id="memories-feed"></div>
+    </div>
+  </div>
+
+  <!-- Shareable Poster Studio Modal -->
+  <div class="modal-backdrop" id="poster-modal">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="poster-modal-title">
+      <div class="modal-header">
+        <h2 id="poster-modal-title">Shareable Poster Studio</h2>
+        <button class="close-btn" data-close="poster-modal" aria-label="Close">×</button>
+      </div>
+
+      <div class="poster-controls">
+        <div>
+          <label class="field-label" for="poster-format">Format</label>
+          <select id="poster-format">
+            <option value="story">Story (9:16 · IG / TikTok)</option>
+            <option value="square">Square (1:1 · Feed)</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="poster-scope">Layout / Range</label>
+          <select id="poster-scope">
+            <option value="year">Full Year in Pixels</option>
+            <option value="month">Single Month Card</option>
+            <option value="collage" id="poster-scope-collage">Cover Collage (Shelf)</option>
+            <option value="partner" id="poster-scope-partner">Partner Vibe Match</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="poster-controls" id="poster-month-row" style="display:none;">
+        <div style="grid-column: 1 / -1;">
+          <label class="field-label" for="poster-month-select">Month</label>
+          <select id="poster-month-select"></select>
+        </div>
+      </div>
+
+      <!-- Song of the Month banner control when exporting a Monthly Wrap-Up -->
+      <div class="poster-song-strip" id="poster-song-strip" style="display:none;">
+        <span id="poster-song-summary" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">♫ No Song of the Month set yet</span>
+        <button type="button" class="text-link" id="poster-edit-song-btn" style="flex-shrink:0;">Set Song</button>
+      </div>
+
+      <div style="margin-bottom:8px;">
+        <label class="field-label" for="poster-title-input">Poster Title</label>
+        <input type="text" id="poster-title-input" placeholder="e.g. My 2027 on Huelet" />
+      </div>
+
+      <label style="display:flex;align-items:center;gap:8px;font-size:0.78rem;color:var(--muted);margin-bottom:10px;cursor:pointer;">
+        <input type="checkbox" id="poster-watermark-check" checked />
+        <span>Show subtle branding footer on poster</span>
+      </label>
+
+      <div class="poster-preview-stage">
+        <canvas id="poster-canvas"></canvas>
+        <video id="poster-video-preview" controls autoplay loop muted playsinline style="display:none;"></video>
+      </div>
+
+      <div class="btn-row" id="poster-actions-row">
+        <button class="btn btn-secondary" id="poster-download-btn">Save PNG</button>
+        <button class="btn btn-secondary" id="poster-timelapse-btn">Timelapse Video</button>
+        <button class="btn btn-primary" id="poster-share-btn">Share</button>
+      </div>
+
+      <div class="btn-row" id="poster-video-actions-row" style="display:none;">
+        <button class="btn btn-secondary" id="poster-video-back-btn">← Back</button>
+        <button class="btn btn-secondary" id="poster-video-download-btn">Save Video</button>
+        <button class="btn btn-primary" id="poster-video-share-btn">Share Video</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Partner / Couple's Share & Compare Modal -->
+  <div class="modal-backdrop" id="partner-modal">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="partner-modal-title">
+      <div class="modal-header">
+        <h2 id="partner-modal-title">Partner &amp; Shared Pixels</h2>
+        <button class="close-btn" data-close="partner-modal" aria-label="Close">×</button>
+      </div>
+
+      <div class="seg-tabs full">
+        <button class="seg-tab active" id="partner-tab-share">Share Your Year</button>
+        <button class="seg-tab" id="partner-tab-compare">Compare Partner</button>
+      </div>
+
+      <!-- Share Pane -->
+      <div id="partner-share-pane">
+        <p class="modal-sub" style="margin-top:0;"><strong>Offline Snapshot Sharing:</strong> Packs your active topic's pixel colors into a private link to text via iMessage or WhatsApp (notes &amp; photos stay private on your device). Send a fresh link anytime you want to sync up again.</p>
+        <label class="field-label" for="my-display-name">Your Name (shown to partner)</label>
+        <input type="text" id="my-display-name" placeholder="e.g. Alex" style="margin-bottom:10px;" />
+
+        <label class="field-label">Your Snapshot Link</label>
+        <div class="partner-code-box" id="my-share-link-box">Generating...</div>
+
+        <div class="btn-row">
+          <button class="btn btn-secondary" id="copy-share-link-btn">Copy Link</button>
+          <button class="btn btn-primary" id="native-share-link-btn">Text / Share Link</button>
+        </div>
+      </div>
+
+      <!-- Compare Pane -->
+      <div id="partner-compare-pane" style="display:none;">
+        <p class="modal-sub" style="margin-top:0;">Paste your partner's snapshot link or code below to overlay their pixels next to yours and see your Vibe Match % and Shared Streak.</p>
+        <textarea id="partner-import-input" rows="2" placeholder="Paste partner link (#share=...) or snapshot code here..."></textarea>
+        <div class="btn-row" style="margin-top:8px;">
+          <button class="btn btn-primary" id="partner-import-btn">Save &amp; Compare Snapshot</button>
+        </div>
+
+        <div class="partner-saved-list" id="partner-saved-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Appearance Modal (Themes & Pixel Styles) -->
+  <div class="modal-backdrop" id="appearance-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="appearance-modal-title">
+      <div class="modal-header">
+        <h2 id="appearance-modal-title">Appearance</h2>
+        <button class="close-btn" data-close="appearance-modal" aria-label="Close">×</button>
+      </div>
+
+      <p class="section-heading">Theme</p>
+      <div class="theme-grid" id="theme-grid"></div>
+
+      <p class="section-heading">Pixel Shape</p>
+      <div class="style-grid" id="style-grid" style="margin-bottom:14px;"></div>
+
+      <p class="section-heading">Pixel Fill Animation <span style="font-weight:500;text-transform:none;letter-spacing:0;">(tap to preview)</span></p>
+      <div class="anim-grid" id="anim-grid" style="margin-bottom:14px;"></div>
+
+      <p class="section-heading">Accessibility</p>
+      <label class="a11y-toggle-card" for="colorblind-toggle">
+        <div class="a11y-toggle-info">
+          <span class="a11y-toggle-title">Colorblind-Safe Palette</span>
+          <span class="a11y-toggle-sub">High-contrast Okabe-Ito colors (reversible anytime)</span>
+          <span class="a11y-swatches" aria-hidden="true">
+            <span style="background:#0072B2"></span>
+            <span style="background:#56B4E9"></span>
+            <span style="background:#E69F00"></span>
+            <span style="background:#D55E00"></span>
+            <span style="background:#CC79A7"></span>
+          </span>
+        </div>
+        <input type="checkbox" id="colorblind-toggle" />
+      </label>
+    </div>
+  </div>
+
   <!-- Topic Editor / Creator Modal -->
   <div class="modal-backdrop" id="topic-modal">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="topic-modal-title">
       <div class="modal-header">
         <h2 id="topic-modal-title">Edit Topic</h2>
-        <button class="close-btn" data-close="topic-modal">×</button>
+        <button class="close-btn" data-close="topic-modal" aria-label="Close">×</button>
       </div>
 
       <div id="presets-section" style="display:none;">
-        <div style="font-size:0.76rem; color:var(--muted); margin-bottom:6px;">Start from a preset or customize below:</div>
+        <div class="field-label">Start from a preset or customize below:</div>
         <div class="preset-pills" id="preset-pills"></div>
       </div>
 
-      <label style="font-size:0.78rem; color:var(--muted); display:block; margin-bottom:4px;">Topic Name</label>
-      <input type="text" id="topic-name-input" placeholder="e.g. Mood, Workouts, Sleep, Habits" style="margin-bottom:12px;" />
+      <label class="field-label" for="topic-name-input">Topic Name</label>
+      <input type="text" id="topic-name-input" placeholder="e.g. Mood, Movies & TV, Books, Video Games" style="margin-bottom:10px;" />
 
-      <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; margin-bottom:12px; cursor:pointer;">
+      <label class="field-label" for="topic-media-select">Media &amp; Cover Art Mode</label>
+      <select id="topic-media-select" style="margin-bottom:12px;">
+        <option value="none">General (Mood, Habits, Notes, Photos)</option>
+        <option value="movie">Movies &amp; TV Shows (Posters + Ratings)</option>
+        <option value="book">Books &amp; Reading (Book Covers + Ratings)</option>
+        <option value="game">Video Games (Game Box Art + Ratings)</option>
+        <option value="music">Music &amp; Albums (Album Covers + Ratings)</option>
+      </select>
+
+      <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; margin-bottom:13px; cursor:pointer;">
         <input type="checkbox" id="topic-multi-check" checked />
         Allow multiple colored dots per day
       </label>
 
-      <div style="font-size:0.78rem; color:var(--muted); margin-bottom:6px;">Colors & Labels</div>
+      <div class="field-label">Colors &amp; Labels</div>
       <div id="topic-options-editor"></div>
       <button class="btn btn-secondary" id="add-option-btn" style="width:100%; margin-top:4px;">+ Add Color Option</button>
 
@@ -681,641 +516,223 @@
     </div>
   </div>
 
-  <!-- Settings / Backup / Install Guide Modal -->
+  <!-- Settings / Reminders / Backup / Install Modal -->
   <div class="modal-backdrop" id="backup-modal">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="backup-modal-title">
       <div class="modal-header">
-        <h2>App Install & Local Backup</h2>
-        <button class="close-btn" data-close="backup-modal">×</button>
+        <h2 id="backup-modal-title">Settings, Reminders &amp; Backup</h2>
+        <button class="close-btn" data-close="backup-modal" aria-label="Close">×</button>
       </div>
 
+      <!-- Daily Reminder Settings -->
+      <div class="settings-block">
+        <p class="section-heading">Daily Check-In Reminder</p>
+        <div class="settings-row" style="margin-bottom:9px;">
+          <label for="reminder-enabled" style="cursor:pointer; font-weight:600;">Gentle in-app reminder</label>
+          <input type="checkbox" id="reminder-enabled" />
+        </div>
+        <div class="settings-row" style="margin-bottom:10px;">
+          <label for="reminder-time" style="color:var(--muted);">Check-in time</label>
+          <input type="time" id="reminder-time" value="21:00" style="width:auto;" />
+        </div>
+        <button class="btn btn-secondary" id="download-ics-btn" style="width:100%; font-size:0.8rem;">
+          Add Native Daily Reminder to Calendar (.ics)
+        </button>
+      </div>
+
+      <!-- Local Backup -->
+      <div class="settings-block">
+        <p class="section-heading">Local Backup &amp; Export</p>
+        <div style="font-size:0.78rem; color:var(--muted); margin-bottom:4px;" id="storage-summary">
+          100% stored locally on your device.
+        </div>
+        <div style="font-size:0.74rem; color:var(--muted); margin-bottom:9px;" id="backup-status-line">
+          Last backed up: Never
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.8rem; margin-bottom:10px; cursor:pointer;">
+          <input type="checkbox" id="export-include-photos" checked />
+          Include saved covers &amp; photos in JSON backup
+        </label>
+        <div class="btn-row" style="margin-top:0; flex-wrap:wrap;">
+          <button class="btn btn-secondary" id="export-btn">Backup (.json)</button>
+          <button class="btn btn-secondary" id="export-csv-btn">Export (.csv)</button>
+          <button class="btn btn-secondary" id="import-btn">Restore JSON</button>
+          <button class="btn btn-secondary" id="import-csv-btn">Import CSV</button>
+          <input type="file" id="import-file" accept=".json" style="display:none;" />
+          <input type="file" id="import-csv-file" accept=".csv,text/csv" style="display:none;" />
+        </div>
+        <div style="font-size:0.7rem;color:var(--muted);margin-top:7px;">
+          CSV Import auto-detects <strong>Daylio</strong>, <strong>Letterboxd</strong>, <strong>Goodreads</strong> &amp; <strong>Huelet</strong> exports.
+        </div>
+      </div>
+
+      <!-- Install Guide -->
       <div class="help-box">
-        <strong>Why this never dies or expires:</strong><br/>
-        This entire app runs 100% locally inside your phone's storage—no external server, no free-tier sleeping, no accounts, and zero ads.
-        <br/><br/>
-        <strong>How to save to your Home Screen like an app:</strong>
+        <strong>Install like a Native App (Works in Airplane Mode):</strong>
         <ol>
-          <li><strong>iPhone (Safari):</strong> Open this HTML file in Safari (or host it locally / via Files), tap the <strong>Share</strong> button, and tap <strong>Add to Home Screen</strong>.</li>
-          <li><strong>Android (Chrome / Samsung Internet):</strong> Open the file in Chrome, tap the <strong>⋮ menu</strong>, and select <strong>Add to Home screen</strong> or <strong>Install app</strong>.</li>
+          <li><strong>iPhone / iPad (Safari):</strong> Tap <strong>Share</strong> → <strong>Add to Home Screen</strong>.</li>
+          <li><strong>Android (Chrome / Edge):</strong> Tap the <strong>menu</strong> → <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
         </ol>
-        <em>Tip:</em> Export a JSON backup occasionally so you always have a copy of your pixels.
-      </div>
-
-      <div class="btn-row" style="margin-top:14px;">
-        <button class="btn btn-secondary" id="export-btn">Export Backup (.json)</button>
-        <button class="btn btn-secondary" id="import-btn">Import Backup</button>
-        <input type="file" id="import-file" accept=".json" style="display:none;" />
+        <button class="btn btn-primary" id="pwa-install-btn" style="width:100%; margin-top:8px; display:none;">Install App Now</button>
+        <div class="btn-row" style="margin-top:8px;">
+          <button class="btn btn-secondary" id="replay-onboarding-btn" style="font-size:0.78rem;">Replay Setup</button>
+          <button class="btn btn-secondary" id="start-tour-btn" style="font-size:0.78rem;">Take Quick Tour</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <script>
-    // Generate dynamic App Icon & Manifest so "Add to Home Screen" gives a clean icon & standalone mode
-    (function setupAppIconAndManifest() {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 192;
-        canvas.height = 192;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(0, 0, 192, 192);
-        const colors = ['#34d399', '#38bdf8', '#fbbf24', '#f472b6', '#a78bfa', '#fb7185', '#2dd4bf', '#60a5fa', '#facc15'];
-        let idx = 0;
-        for (let r = 0; r < 3; r++) {
-          for (let c = 0; c < 3; c++) {
-            ctx.fillStyle = colors[idx++ % colors.length];
-            ctx.beginPath();
-            ctx.roundRect(28 + c * 48, 28 + r * 48, 38, 38, 9);
-            ctx.fill();
-          }
-        }
-        const iconUrl = canvas.toDataURL('image/png');
-        document.getElementById('apple-icon-link').href = iconUrl;
-        document.getElementById('favicon-link').href = iconUrl;
-
-        const manifest = {
-          name: 'Year in Pixels',
-          short_name: 'Pixels',
-          start_url: '.',
-          display: 'standalone',
-          background_color: '#0b1120',
-          theme_color: '#0f172a',
-          icons: [{ src: iconUrl, sizes: '192x192', type: 'image/png' }]
-        };
-        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-        document.getElementById('manifest-link').href = URL.createObjectURL(blob);
-      } catch (e) {}
-    })();
-
-    const STORAGE_KEY = 'year_in_pixels_offline_v1';
-    const MONTHS = ['J','F','M','A','M','J','J','A','S','O','N','D'];
-    const FULL_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-
-    const TOPIC_PRESETS = [
-      {
-        name: 'Mood',
-        multi: false,
-        options: [
-          { id: 'amazing', label: 'Amazing / High Energy', color: '#10b981' },
-          { id: 'good', label: 'Good / Productive', color: '#38bdf8' },
-          { id: 'okay', label: 'Okay / Neutral', color: '#facc15' },
-          { id: 'tired', label: 'Tired / Low', color: '#fb923c' },
-          { id: 'rough', label: 'Rough / Stressed', color: '#f43f5e' }
-        ]
-      },
-      {
-        name: 'Daily Habits',
-        multi: true,
-        options: [
-          { id: 'workout', label: 'Workout', color: '#10b981' },
-          { id: 'study', label: 'Study / Read', color: '#38bdf8' },
-          { id: 'diet', label: 'Clean Eating', color: '#a78bfa' },
-          { id: 'sleep', label: '7+ Hrs Sleep', color: '#facc15' }
-        ]
-      },
-      {
-        name: 'Workouts',
-        multi: true,
-        options: [
-          { id: 'weights', label: 'Strength / Weights', color: '#f43f5e' },
-          { id: 'cardio', label: 'Cardio / Walk', color: '#38bdf8' },
-          { id: 'mobility', label: 'Stretch / Mobility', color: '#34d399' }
-        ]
-      },
-      {
-        name: 'Sleep Quality',
-        multi: false,
-        options: [
-          { id: 'great', label: '8+ hrs (Refreshed)', color: '#34d399' },
-          { id: 'solid', label: '7 hrs (Solid)', color: '#38bdf8' },
-          { id: 'short', label: '5–6 hrs (Short)', color: '#fbbf24' },
-          { id: 'poor', label: '<5 hrs (Restless)', color: '#f43f5e' }
-        ]
-      }
-    ];
-
-    function defaultState() {
-      return {
-        currentYear: new Date().getFullYear(),
-        activeTopicId: 'topic_mood',
-        topics: [
-          {
-            id: 'topic_mood',
-            name: 'Mood',
-            multi: false,
-            options: JSON.parse(JSON.stringify(TOPIC_PRESETS[0].options))
-          },
-          {
-            id: 'topic_habits',
-            name: 'Daily Habits',
-            multi: true,
-            options: JSON.parse(JSON.stringify(TOPIC_PRESETS[1].options))
-          }
-        ],
-        // entries[topicId][year]["MM-DD"] = { colors: ['id1', 'id2'], note: '' }
-        entries: {}
-      };
-    }
-
-    let state = loadState();
-    let quickPaintOptionId = null;
-    let selectedDateKey = null;
-    let editingTopicId = null;
-
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return defaultState();
-        const parsed = JSON.parse(raw);
-        if (!parsed.topics || !parsed.topics.length) return defaultState();
-        return parsed;
-      } catch (e) {
-        return defaultState();
-      }
-    }
-
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (e) {
-        alert('Storage full or restricted in private browsing mode.');
-      }
-    }
-
-    function getActiveTopic() {
-      return state.topics.find(t => t.id === state.activeTopicId) || state.topics[0];
-    }
-
-    function isValidDate(year, monthIndex, day) {
-      const d = new Date(year, monthIndex, day);
-      return d.getFullYear() === year && d.getMonth() === monthIndex && d.getDate() === day;
-    }
-
-    function formatDateKey(monthIndex, day) {
-      return String(monthIndex + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-    }
-
-    function getEntry(topicId, year, dateKey) {
-      return (((state.entries[topicId] || {})[year] || {})[dateKey]) || { colors: [], note: '' };
-    }
-
-    function setEntry(topicId, year, dateKey, entry) {
-      if (!state.entries[topicId]) state.entries[topicId] = {};
-      if (!state.entries[topicId][year]) state.entries[topicId][year] = {};
-      if ((!entry.colors || entry.colors.length === 0) && (!entry.note || !entry.note.trim())) {
-        delete state.entries[topicId][year][dateKey];
-      } else {
-        state.entries[topicId][year][dateKey] = entry;
-      }
-      saveState();
-    }
-
-    // Render Everything
-    function render() {
-      const topic = getActiveTopic();
-      state.activeTopicId = topic.id;
-      document.getElementById('year-display').textContent = state.currentYear;
-      document.getElementById('active-topic-label').textContent = topic.name + (topic.multi ? ' (Multi-Dot)' : '');
-
-      renderTopicsBar();
-      renderLegend(topic);
-      renderGrid(topic);
-      renderStats(topic);
-    }
-
-    function renderTopicsBar() {
-      const bar = document.getElementById('topics-bar');
-      bar.innerHTML = '';
-      state.topics.forEach(t => {
-        const btn = document.createElement('button');
-        btn.className = 'topic-pill' + (t.id === state.activeTopicId ? ' active' : '');
-        const firstColor = (t.options[0] && t.options[0].color) || '#38bdf8';
-        btn.innerHTML = `<span class="dot-preview" style="background:${firstColor}"></span>${escapeHtml(t.name)}`;
-        btn.onclick = () => {
-          state.activeTopicId = t.id;
-          quickPaintOptionId = null;
-          saveState();
-          render();
-        };
-        bar.appendChild(btn);
-      });
-
-      const addBtn = document.createElement('button');
-      addBtn.className = 'add-topic-pill';
-      addBtn.textContent = '+ New Topic';
-      addBtn.onclick = () => openTopicModal(null);
-      bar.appendChild(addBtn);
-    }
-
-    function renderLegend(topic) {
-      const container = document.getElementById('legend-items');
-      container.innerHTML = '';
-      topic.options.forEach(opt => {
-        const chip = document.createElement('div');
-        chip.className = 'legend-chip' + (quickPaintOptionId === opt.id ? ' paint-selected' : '');
-        chip.innerHTML = `<span class="legend-swatch" style="background:${opt.color}"></span><span>${escapeHtml(opt.label)}</span>`;
-        chip.onclick = () => {
-          quickPaintOptionId = (quickPaintOptionId === opt.id) ? null : opt.id;
-          renderLegend(topic);
-        };
-        container.appendChild(chip);
-      });
-
-      const hint = document.getElementById('mode-hint');
-      const clearPaint = document.getElementById('clear-paint-btn');
-      if (quickPaintOptionId) {
-        const opt = topic.options.find(o => o.id === quickPaintOptionId);
-        hint.innerHTML = `🖌️ <strong>Quick-Paint:</strong> Tap days to toggle "${escapeHtml(opt ? opt.label : '')}"`;
-        clearPaint.style.display = 'inline';
-      } else {
-        hint.textContent = 'Tap any day to log • Tap a color above for Quick-Paint';
-        clearPaint.style.display = 'none';
-      }
-    }
-
-    document.getElementById('clear-paint-btn').onclick = () => {
-      quickPaintOptionId = null;
-      renderLegend(getActiveTopic());
-    };
-
-    function renderGrid(topic) {
-      const table = document.getElementById('pixel-table');
-      table.innerHTML = '';
-
-      const today = new Date();
-      const todayYear = today.getFullYear();
-      const todayKey = formatDateKey(today.getMonth(), today.getDate());
-
-      // Header Row
-      const thead = document.createElement('thead');
-      const hRow = document.createElement('tr');
-      const corner = document.createElement('th');
-      corner.className = 'day-col';
-      hRow.appendChild(corner);
-
-      MONTHS.forEach(m => {
-        const th = document.createElement('th');
-        th.textContent = m;
-        hRow.appendChild(th);
-      });
-      thead.appendChild(hRow);
-      table.appendChild(thead);
-
-      // 31 Days Rows
-      const tbody = document.createElement('tbody');
-      const optionMap = {};
-      topic.options.forEach(o => optionMap[o.id] = o.color);
-
-      for (let day = 1; day <= 31; day++) {
-        const tr = document.createElement('tr');
-        const dayTd = document.createElement('td');
-        dayTd.className = 'day-label';
-        dayTd.textContent = day;
-        tr.appendChild(dayTd);
-
-        for (let m = 0; m < 12; m++) {
-          const td = document.createElement('td');
-          if (!isValidDate(state.currentYear, m, day)) {
-            td.className = 'cell invalid';
-            tr.appendChild(td);
-            continue;
-          }
-
-          const dateKey = formatDateKey(m, day);
-          const entry = getEntry(topic.id, state.currentYear, dateKey);
-          const validColors = (entry.colors || []).filter(cid => optionMap[cid]);
-
-          td.className = 'cell';
-          if (state.currentYear === todayYear && dateKey === todayKey) {
-            td.classList.add('today');
-          }
-          if (entry.note && entry.note.trim()) {
-            td.classList.add('has-note');
-          }
-
-          if (validColors.length === 1) {
-            td.style.background = optionMap[validColors[0]];
-          } else if (validColors.length > 1) {
-            const dotsWrap = document.createElement('div');
-            dotsWrap.className = 'dots-container';
-            validColors.forEach(cid => {
-              const dot = document.createElement('span');
-              dot.className = 'mini-dot';
-              dot.style.background = optionMap[cid];
-              dotsWrap.appendChild(dot);
-            });
-            td.appendChild(dotsWrap);
-          }
-
-          td.onclick = () => handleCellTap(m, day, dateKey);
-          tr.appendChild(td);
-        }
-        tbody.appendChild(tr);
-      }
-      table.appendChild(tbody);
-    }
-
-    function renderStats(topic) {
-      const bar = document.getElementById('stats-bar');
-      bar.innerHTML = '';
-      const yearData = (state.entries[topic.id] || {})[state.currentYear] || {};
-      const counts = {};
-      topic.options.forEach(o => counts[o.id] = 0);
-
-      let totalLoggedDays = 0;
-      Object.values(yearData).forEach(entry => {
-        if (entry.colors && entry.colors.length) {
-          totalLoggedDays++;
-          entry.colors.forEach(cid => {
-            if (counts[cid] !== undefined) counts[cid]++;
-          });
-        }
-      });
-
-      const totalPill = document.createElement('div');
-      totalPill.className = 'stat-pill';
-      totalPill.innerHTML = `<strong>${totalLoggedDays}</strong> <span style="color:var(--muted)">days logged</span>`;
-      bar.appendChild(totalPill);
-
-      topic.options.forEach(opt => {
-        const pill = document.createElement('div');
-        pill.className = 'stat-pill';
-        pill.innerHTML = `<span class="legend-swatch" style="background:${opt.color}"></span><span>${escapeHtml(opt.label)}:</span><strong>${counts[opt.id]}</strong>`;
-        bar.appendChild(pill);
-      });
-    }
-
-    function handleCellTap(monthIndex, day, dateKey) {
-      const topic = getActiveTopic();
-      if (quickPaintOptionId) {
-        const entry = getEntry(topic.id, state.currentYear, dateKey);
-        let colors = [...(entry.colors || [])];
-        if (colors.includes(quickPaintOptionId)) {
-          colors = colors.filter(c => c !== quickPaintOptionId);
-        } else {
-          colors = topic.multi ? [...colors, quickPaintOptionId] : [quickPaintOptionId];
-        }
-        setEntry(topic.id, state.currentYear, dateKey, { colors, note: entry.note || '' });
-        renderGrid(topic);
-        renderStats(topic);
-        return;
-      }
-
-      selectedDateKey = dateKey;
-      document.getElementById('day-modal-title').textContent = `${FULL_MONTHS[monthIndex]} ${day}, ${state.currentYear}`;
-      document.getElementById('day-modal-sub').textContent = topic.multi
-        ? 'Tap to toggle one or more dots for this day:'
-        : 'Choose a status for this day:';
-
-      const entry = getEntry(topic.id, state.currentYear, dateKey);
-      let tempColors = [...(entry.colors || [])];
-      document.getElementById('day-note').value = entry.note || '';
-
-      const list = document.getElementById('day-options');
-      function renderModalOptions() {
-        list.innerHTML = '';
-        topic.options.forEach(opt => {
-          const btn = document.createElement('button');
-          const isSel = tempColors.includes(opt.id);
-          btn.className = 'option-btn' + (isSel ? ' selected' : '');
-          btn.innerHTML = `
-            <span class="option-left">
-              <span class="option-swatch" style="background:${opt.color}"></span>
-              <span>${escapeHtml(opt.label)}</span>
-            </span>
-            <span>${isSel ? '✓' : ''}</span>
-          `;
-          btn.onclick = () => {
-            if (topic.multi) {
-              tempColors = isSel ? tempColors.filter(c => c !== opt.id) : [...tempColors, opt.id];
-            } else {
-              tempColors = isSel ? [] : [opt.id];
-            }
-            renderModalOptions();
-          };
-          list.appendChild(btn);
-        });
-      }
-      renderModalOptions();
-
-      document.getElementById('save-day-btn').onclick = () => {
-        setEntry(topic.id, state.currentYear, selectedDateKey, {
-          colors: tempColors,
-          note: document.getElementById('day-note').value
-        });
-        closeModal('day-modal');
-        renderGrid(topic);
-        renderStats(topic);
-      };
-
-      document.getElementById('clear-day-btn').onclick = () => {
-        setEntry(topic.id, state.currentYear, selectedDateKey, { colors: [], note: '' });
-        closeModal('day-modal');
-        renderGrid(topic);
-        renderStats(topic);
-      };
-
-      openModal('day-modal');
-    }
-
-    // Topic Modal (Create / Edit)
-    let draftOptions = [];
-    const DEFAULT_PALETTE = ['#10b981', '#38bdf8', '#facc15', '#fb923c', '#f43f5e', '#a78bfa', '#2dd4bf', '#f472b6'];
-
-    function openTopicModal(topicId) {
-      editingTopicId = topicId;
-      const isNew = !topicId;
-      document.getElementById('topic-modal-title').textContent = isNew ? 'Create New Topic' : 'Edit Topic';
-      document.getElementById('presets-section').style.display = isNew ? 'block' : 'none';
-      document.getElementById('delete-topic-btn').style.display = (!isNew && state.topics.length > 1) ? 'block' : 'none';
-
-      if (isNew) {
-        document.getElementById('topic-name-input').value = '';
-        document.getElementById('topic-multi-check').checked = true;
-        draftOptions = [
-          { id: 'opt_' + Date.now() + '_1', label: 'Completed', color: '#10b981' },
-          { id: 'opt_' + Date.now() + '_2', label: 'Partial', color: '#facc15' }
-        ];
-        renderPresets();
-      } else {
-        const topic = state.topics.find(t => t.id === topicId);
-        document.getElementById('topic-name-input').value = topic.name;
-        document.getElementById('topic-multi-check').checked = !!topic.multi;
-        draftOptions = JSON.parse(JSON.stringify(topic.options));
-      }
-
-      renderTopicOptionsEditor();
-      openModal('topic-modal');
-    }
-
-    function renderPresets() {
-      const wrap = document.getElementById('preset-pills');
-      wrap.innerHTML = '';
-      TOPIC_PRESETS.forEach(p => {
-        const b = document.createElement('button');
-        b.className = 'preset-btn';
-        b.textContent = p.name;
-        b.onclick = () => {
-          document.getElementById('topic-name-input').value = p.name;
-          document.getElementById('topic-multi-check').checked = p.multi;
-          draftOptions = p.options.map((o, i) => ({
-            id: 'opt_' + Date.now() + '_' + i,
-            label: o.label,
-            color: o.color
-          }));
-          renderTopicOptionsEditor();
-        };
-        wrap.appendChild(b);
-      });
-    }
-
-    function renderTopicOptionsEditor() {
-      const container = document.getElementById('topic-options-editor');
-      container.innerHTML = '';
-      draftOptions.forEach((opt, idx) => {
-        const row = document.createElement('div');
-        row.className = 'edit-option-row';
-
-        const colorInput = document.createElement('input');
-        colorInput.type = 'color';
-        colorInput.value = opt.color;
-        colorInput.oninput = (e) => { draftOptions[idx].color = e.target.value; };
-
-        const textInput = document.createElement('input');
-        textInput.type = 'text';
-        textInput.value = opt.label;
-        textInput.placeholder = 'Label name';
-        textInput.oninput = (e) => { draftOptions[idx].label = e.target.value; };
-
-        const delBtn = document.createElement('button');
-        delBtn.className = 'icon-btn';
-        delBtn.textContent = '✕';
-        delBtn.onclick = () => {
-          if (draftOptions.length <= 1) return;
-          draftOptions.splice(idx, 1);
-          renderTopicOptionsEditor();
-        };
-
-        row.appendChild(colorInput);
-        row.appendChild(textInput);
-        row.appendChild(delBtn);
-        container.appendChild(row);
-      });
-    }
-
-    document.getElementById('add-option-btn').onclick = () => {
-      const nextColor = DEFAULT_PALETTE[draftOptions.length % DEFAULT_PALETTE.length];
-      draftOptions.push({
-        id: 'opt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        label: 'Option ' + (draftOptions.length + 1),
-        color: nextColor
-      });
-      renderTopicOptionsEditor();
-    };
-
-    document.getElementById('save-topic-btn').onclick = () => {
-      const name = document.getElementById('topic-name-input').value.trim() || 'Untitled Topic';
-      const multi = document.getElementById('topic-multi-check').checked;
-      const cleanOptions = draftOptions
-        .filter(o => o.label.trim())
-        .map(o => ({ id: o.id, label: o.label.trim(), color: o.color }));
-
-      if (!cleanOptions.length) return;
-
-      if (editingTopicId) {
-        const idx = state.topics.findIndex(t => t.id === editingTopicId);
-        if (idx !== -1) {
-          state.topics[idx] = { ...state.topics[idx], name, multi, options: cleanOptions };
-        }
-      } else {
-        const newId = 'topic_' + Date.now();
-        state.topics.push({ id: newId, name, multi, options: cleanOptions });
-        state.activeTopicId = newId;
-      }
-
-      quickPaintOptionId = null;
-      saveState();
-      closeModal('topic-modal');
-      render();
-    };
-
-    document.getElementById('delete-topic-btn').onclick = () => {
-      if (!editingTopicId || state.topics.length <= 1) return;
-      state.topics = state.topics.filter(t => t.id !== editingTopicId);
-      delete state.entries[editingTopicId];
-      state.activeTopicId = state.topics[0].id;
-      quickPaintOptionId = null;
-      saveState();
-      closeModal('topic-modal');
-      render();
-    };
-
-    document.getElementById('edit-topic-btn').onclick = () => openTopicModal(getActiveTopic().id);
-
-    // Year Navigation
-    document.getElementById('prev-year').onclick = () => {
-      state.currentYear--;
-      saveState();
-      render();
-    };
-    document.getElementById('next-year').onclick = () => {
-      state.currentYear++;
-      saveState();
-      render();
-    };
-
-    // Backup & Restore
-    document.getElementById('backup-btn').onclick = () => openModal('backup-modal');
-
-    document.getElementById('export-btn').onclick = () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `year-in-pixels-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    };
-
-    document.getElementById('import-btn').onclick = () => document.getElementById('import-file').click();
-    document.getElementById('import-file').onchange = (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const imported = JSON.parse(ev.target.result);
-          if (imported && Array.isArray(imported.topics) && imported.entries) {
-            state = imported;
-            saveState();
-            closeModal('backup-modal');
-            render();
-            alert('Backup restored!');
-          } else {
-            alert('Invalid backup file.');
-          }
-        } catch (err) {
-          alert('Could not read JSON backup file.');
-        }
-      };
-      reader.readAsText(file);
-    };
-
-    // Modal Helpers
-    function openModal(id) { document.getElementById(id).classList.add('open'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
-    document.querySelectorAll('[data-close]').forEach(btn => {
-      btn.onclick = () => closeModal(btn.getAttribute('data-close'));
-    });
-    document.querySelectorAll('.modal-backdrop').forEach(bg => {
-      bg.onclick = (e) => { if (e.target === bg) bg.classList.remove('open'); };
-    });
-
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
-    }
-
-    render();
-  </script>
+  <!-- Song of the Month Modal (Apple Music / Spotify Link + Album Cover) -->
+  <div class="modal-backdrop" id="song-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="song-modal-title">
+      <div class="modal-header">
+        <h2 id="song-modal-title">Song of the Month</h2>
+        <button class="close-btn" data-close="song-modal" aria-label="Close">×</button>
+      </div>
+      <p class="modal-sub" id="song-modal-sub">Paste an Apple Music or Spotify link to auto-fill, or search by song name. It appears in your Soundtrack &amp; Monthly Wrap-Up Poster.</p>
+
+      <label class="field-label" for="song-url-input">Apple Music / Spotify / YouTube Link (optional)</label>
+      <div class="highlight-input-row">
+        <input type="text" id="song-url-input" placeholder="https://open.spotify.com/track/... or music.apple.com/..." />
+        <button type="button" class="find-cover-btn" id="song-autofill-btn">Auto-Fill</button>
+      </div>
+
+      <label class="field-label" for="song-title-input">Song Title</label>
+      <div class="highlight-input-row">
+        <input type="text" id="song-title-input" placeholder="e.g. Midnight City" />
+        <button type="button" class="find-cover-btn" id="song-find-cover-btn">Search</button>
+      </div>
+
+      <div class="cover-picker-tray" id="song-cover-tray">
+        <div class="cover-picker-head">
+          <span id="song-cover-status">Searching tracks...</span>
+          <button type="button" class="text-link" id="close-song-cover-tray">Hide</button>
+        </div>
+        <div class="cover-results-row" id="song-cover-results"></div>
+      </div>
+
+      <label class="field-label" for="song-artist-input">Artist</label>
+      <input type="text" id="song-artist-input" placeholder="e.g. M83" style="margin-bottom:10px;" />
+
+      <div class="photo-preview-wrap" id="song-art-preview-wrap" style="display:none; margin-bottom:10px; background:var(--surface-2); padding:8px; border-radius:11px;">
+        <img class="photo-thumb" id="song-art-preview" alt="Album art" style="width:52px;height:52px;" />
+        <div class="photo-preview-actions">
+          <span id="song-platform-detected" style="font-weight:700;color:var(--text);">Album cover attached</span>
+          <div class="photo-mini-btns">
+            <button type="button" class="btn-danger" id="song-art-remove-btn">Remove Art</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-danger" id="clear-song-btn">Clear Month</button>
+        <button class="btn btn-primary" id="save-song-btn">Save Song</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Today's Capsule Unified 5-Second Check-In Modal -->
+  <div class="modal-backdrop" id="capsule-modal">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="capsule-modal-title">
+      <div class="modal-header">
+        <div style="min-width:0;">
+          <div class="day-nav-wrap">
+            <button type="button" class="day-step-btn" id="capsule-prev-day" title="Previous day" aria-label="Previous day">‹</button>
+            <h2 id="capsule-modal-title">Today's Check-In</h2>
+            <button type="button" class="day-step-btn" id="capsule-next-day" title="Next day" aria-label="Next day">›</button>
+            <button type="button" class="text-link" id="capsule-jump-today" style="display:none;font-size:0.72rem;">Today</button>
+          </div>
+          <div style="font-size:0.74rem;color:var(--muted);margin-top:3px;" id="capsule-date-sub">Tap any pill to save instantly across all topics</div>
+        </div>
+        <button class="close-btn" data-close="capsule-modal" aria-label="Close">×</button>
+      </div>
+      <div class="capsule-list" id="capsule-list"></div>
+      <div class="btn-row">
+        <button class="btn btn-primary" data-close="capsule-modal" style="flex:1;">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2-Step First-Time Welcome Onboarding Modal -->
+  <div class="modal-backdrop" id="onboarding-modal">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="onboard-title">
+      <div class="modal-header">
+        <h2 id="onboard-title">Welcome to Huelet</h2>
+        <button class="close-btn" data-close="onboarding-modal" aria-label="Close">×</button>
+      </div>
+
+      <div id="onboard-step-1">
+        <p class="modal-sub" style="margin-top:0;">Pick what you want to remember this year and choose your vibe — 100% private &amp; offline on your device.</p>
+        <p class="section-heading">1. Pick Your Topics</p>
+        <div class="onboard-topics" id="onboard-topics"></div>
+
+        <p class="section-heading">2. Pick Your Theme</p>
+        <div class="onboard-theme-pills" id="onboard-themes"></div>
+
+        <div class="btn-row">
+          <button class="btn btn-secondary" data-close="onboarding-modal">Skip</button>
+          <button class="btn btn-primary" id="onboard-next-btn">Next: Kickstart Your Year →</button>
+        </div>
+      </div>
+
+      <div id="onboard-step-2" style="display:none;">
+        <p class="modal-sub" style="margin-top:0;">Kickstart your mosaic! Tap a mood for today — and optionally backfill the last 3 days so your calendar comes alive on Day 1.</p>
+        <div class="kickstart-legend" id="onboard-kickstart-legend"></div>
+        <div class="kickstart-days" id="onboard-kickstart-days"></div>
+        <div class="btn-row">
+          <button class="btn btn-secondary" id="onboard-back-btn">← Back</button>
+          <button class="btn btn-primary" id="onboard-finish-btn">Start My Year</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Milestone Celebration Modal -->
+  <div class="modal-backdrop" id="milestone-modal">
+    <div class="modal milestone-modal-box" role="dialog" aria-modal="true" aria-labelledby="milestone-title">
+      <div class="milestone-icon-ring" id="milestone-icon">✦</div>
+      <div class="milestone-kicker" id="milestone-kicker">MILESTONE UNLOCKED</div>
+      <h2 id="milestone-title" style="margin:0 0 6px;font-size:1.2rem;text-align:center;">7-Day Streak!</h2>
+      <p class="modal-sub" id="milestone-desc" style="text-align:center;margin:0 0 16px;">A full week of color on Huelet — keep your momentum going.</p>
+      <div class="btn-row" style="width:100%;">
+        <button class="btn btn-secondary" data-close="milestone-modal">Keep Going</button>
+        <button class="btn btn-primary" id="milestone-share-btn">Share Poster</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Spotlight Walkthrough Tour -->
+  <div class="tour-layer" id="tour-layer" aria-hidden="true">
+    <div class="tour-backdrop" id="tour-backdrop"></div>
+    <div class="tour-spotlight" id="tour-spotlight"></div>
+    <div class="tour-card" id="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+      <div class="tour-card-head">
+        <span class="tour-step-pill" id="tour-step-pill">1 / 6</span>
+        <div class="tour-dots" id="tour-dots"></div>
+        <button type="button" class="text-link" id="tour-skip-btn">Skip</button>
+      </div>
+      <h3 class="tour-title" id="tour-title"></h3>
+      <p class="tour-desc" id="tour-desc"></p>
+      <div class="tour-actions">
+        <button type="button" class="btn btn-secondary tour-btn" id="tour-prev-btn">← Back</button>
+        <button type="button" class="btn btn-primary tour-btn" id="tour-next-btn">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Hover Preview Card for Grid Pixels -->
+  <div class="grid-hover-card" id="grid-hover-card" aria-hidden="true"></div>
+
+  <!-- Full-Screen Photo Lightbox -->
+  <div class="lightbox-backdrop" id="lightbox-modal" role="dialog" aria-label="Full size photo">
+    <img id="lightbox-img" alt="Full size memory photo" />
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span id="toast-msg"></span>
+    <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
+  </div>
+
+  <script src="./app.js"></script>
 </body>
 </html>

@@ -1,0 +1,5731 @@
+(() => {
+  'use strict';
+
+  // =========================================================
+  // CONSTANTS & THEME REGISTRY
+  // =========================================================
+  const STORAGE_KEY = 'year_in_pixels_offline_v1';
+  const PHOTO_DB_NAME = 'year_in_pixels_media_v1';
+  const PHOTO_STORE = 'photos';
+
+  const MONTHS_SHORT = ['J','F','M','A','M','J','J','A','S','O','N','D'];
+  const MONTHS_ABBR  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const FULL_MONTHS  = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const WEEKDAYS     = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const WEEKDAYS_1   = ['S','M','T','W','T','F','S'];
+
+  const THEMES = [
+    {
+      id: 'obsidian', name: 'Obsidian', desc: 'Warm charcoal dark',
+      bg: '#0f0f11', surface: '#18181c', surface2: '#222227', border: '#2c2c33',
+      text: '#f4f2ee', muted: '#9a968f', accent: '#e5b368', empty: '#2a2a33', invalid: '#141418',
+      dots: ['#2ea87e', '#e5b368', '#e07a5f']
+    },
+    {
+      id: 'paper', name: 'Warm Paper', desc: 'Editorial cream light',
+      bg: '#f5f1e8', surface: '#fffdf9', surface2: '#efe9dc', border: '#e3dac8',
+      text: '#1f1b16', muted: '#655c50', accent: '#b24e30', empty: '#ebe4d6', invalid: '#f2ede2',
+      dots: ['#2ea87e', '#e5b368', '#b24e30']
+    },
+    {
+      id: 'blush', name: 'Soft Blush', desc: 'Warm rose & clay',
+      bg: '#f8f1f2', surface: '#fffbfc', surface2: '#f1e3e6', border: '#e6d4d8',
+      text: '#2a1d21', muted: '#6c545b', accent: '#b24766', empty: '#eee0e3', invalid: '#f4eaec',
+      dots: ['#b24766', '#e09f6d', '#2ea87e']
+    }
+  ];
+
+  const PIXEL_STYLES = [
+    { id: 'rounded', name: 'Rounded', radius: '3.5px' },
+    { id: 'square',  name: 'Square',  radius: '0px' },
+    { id: 'circle',  name: 'Dots',    radius: '50%' }
+  ];
+
+  const PIXEL_ANIMS = [
+    { id: 'pop',    name: 'Pop' },
+    { id: 'ripple', name: 'Ripple' },
+    { id: 'flip',   name: 'Flip' },
+    { id: 'bloom',  name: 'Bloom' },
+    { id: 'none',   name: 'No Animation' }
+  ];
+
+  const MEDIA_META = {
+    none:  { label: 'Song of the Day (optional)', placeholder: 'e.g. Midnight City, Runaway, or paste Spotify/Apple link...', noteLabel: 'Daily Note (optional)', creatorLabel: 'Artist (optional)', creatorPlaceholder: 'e.g. M83, Frank Ocean, Aurora', portrait: false, btnLabel: 'Memories', nounPlural: 'Days', nounSingle: 'Day' },
+    movie: { label: 'Movie or TV Show Title', placeholder: 'e.g. Avengers: Doomsday, Severance...', noteLabel: 'Quick Review / Thoughts (optional)', creatorLabel: 'Year or Director (optional)', creatorPlaceholder: 'e.g. 2008, Christopher Nolan', portrait: true, btnLabel: 'Diary', nounPlural: 'Titles', nounSingle: 'Title' },
+    book:  { label: 'Book Title', placeholder: 'e.g. Dune, The Road, Project Hail Mary...', noteLabel: 'Favorite Quote or Review (optional)', creatorLabel: 'Author (optional)', creatorPlaceholder: 'e.g. Frank Herbert, Cormac McCarthy', portrait: true, btnLabel: 'Journal', nounPlural: 'Books', nounSingle: 'Book' },
+    game:  { label: 'Video Game Title', placeholder: 'e.g. Elden Ring, GTA VI, Zelda...', noteLabel: 'Session Notes / Review (optional)', creatorLabel: 'Studio or Platform (optional)', creatorPlaceholder: 'e.g. FromSoftware, Nintendo', portrait: true, btnLabel: 'Log', nounPlural: 'Games', nounSingle: 'Game' },
+    music: { label: 'Song or Album Title', placeholder: 'e.g. Runaway, Blonde, or paste Spotify/Apple link...', noteLabel: 'Listening Notes (optional)', creatorLabel: 'Artist (optional)', creatorPlaceholder: 'e.g. Aurora, Frank Ocean, M83', portrait: false, btnLabel: 'Records', nounPlural: 'Listens', nounSingle: 'Listen' }
+  };
+
+  const TOPIC_PRESETS = [
+    {
+      name: 'Mood',
+      multi: false,
+      mediaType: 'none',
+      options: [
+        { id: 'amazing', label: 'Amazing / High Energy', color: '#2ea87e' },
+        { id: 'good',    label: 'Good / Productive',     color: '#5ca4a9' },
+        { id: 'okay',    label: 'Okay / Neutral',        color: '#e6b84c' },
+        { id: 'tired',   label: 'Tired / Low',           color: '#e3874f' },
+        { id: 'rough',   label: 'Rough / Stressed',      color: '#dc5868' }
+      ]
+    },
+    {
+      name: 'Daily Habits',
+      multi: true,
+      mediaType: 'none',
+      options: [
+        { id: 'workout', label: 'Workout',      color: '#2ea87e' },
+        { id: 'study',   label: 'Study / Read', color: '#5ca4a9' },
+        { id: 'diet',    label: 'Clean Eating', color: '#9d7cd8' },
+        { id: 'sleep',   label: '7+ Hrs Sleep', color: '#e6b84c' }
+      ]
+    },
+    {
+      name: 'Movies & TV',
+      multi: false,
+      mediaType: 'movie',
+      options: [
+        { id: 'r5', label: '5/5 · Masterpiece', color: '#e5b368' },
+        { id: 'r4', label: '4/5 · Great',       color: '#2ea87e' },
+        { id: 'r3', label: '3/5 · Solid',       color: '#5ca4a9' },
+        { id: 'r2', label: '2/5 · Meh',         color: '#e3874f' },
+        { id: 'r1', label: '1/5 · Skip',        color: '#dc5868' }
+      ]
+    },
+    {
+      name: 'Books',
+      multi: false,
+      mediaType: 'book',
+      options: [
+        { id: 'b5', label: '5/5 · Page-Turner', color: '#e5b368' },
+        { id: 'b4', label: '4/5 · Loved It',    color: '#2ea87e' },
+        { id: 'b3', label: '3/5 · Good Read',   color: '#5ca4a9' },
+        { id: 'b2', label: '2/5 · Slow',        color: '#e3874f' },
+        { id: 'b1', label: '1/5 · DNF',         color: '#dc5868' }
+      ]
+    },
+    {
+      name: 'Video Games',
+      multi: false,
+      mediaType: 'game',
+      options: [
+        { id: 'g5', label: '5/5 · Peak / GOTY', color: '#9d7cd8' },
+        { id: 'g4', label: '4/5 · Hooked',      color: '#2ea87e' },
+        { id: 'g3', label: '3/5 · Fun',         color: '#5ca4a9' },
+        { id: 'g2', label: '2/5 · Mid',         color: '#e3874f' },
+        { id: 'g1', label: '1/5 · Dropped',     color: '#dc5868' }
+      ]
+    },
+    {
+      name: 'Music & Albums',
+      multi: false,
+      mediaType: 'music',
+      options: [
+        { id: 'm5', label: '5/5 · On Repeat', color: '#d4749c' },
+        { id: 'm4', label: '4/5 · Fire',      color: '#2ea87e' },
+        { id: 'm3', label: '3/5 · Vibe',      color: '#5ca4a9' },
+        { id: 'm2', label: '2/5 · Forgettable', color: '#e3874f' },
+        { id: 'm1', label: '1/5 · Skip',      color: '#dc5868' }
+      ]
+    },
+    {
+      name: 'Workouts',
+      multi: true,
+      mediaType: 'none',
+      options: [
+        { id: 'weights',  label: 'Strength / Weights', color: '#dc5868' },
+        { id: 'cardio',   label: 'Cardio / Walk',      color: '#e3874f' },
+        { id: 'mobility', label: 'Stretch / Mobility', color: '#2ea87e' }
+      ]
+    },
+    {
+      name: 'Sleep Quality',
+      multi: false,
+      mediaType: 'none',
+      options: [
+        { id: 'great', label: '8+ hrs (Refreshed)', color: '#2ea87e' },
+        { id: 'solid', label: '7 hrs (Solid)',      color: '#5ca4a9' },
+        { id: 'short', label: '5–6 hrs (Short)',    color: '#e6b84c' },
+        { id: 'poor',  label: '<5 hrs (Restless)',  color: '#dc5868' }
+      ]
+    }
+  ];
+
+  const DEFAULT_PALETTE = ['#2ea87e', '#5ca4a9', '#e6b84c', '#e3874f', '#dc5868', '#9d7cd8', '#d4749c', '#74a85a'];
+  const COLORBLIND_PALETTE = ['#0072B2', '#56B4E9', '#E69F00', '#D55E00', '#CC79A7', '#009E73', '#F0E442', '#999999'];
+
+  // =========================================================
+  // INDEXEDDB PHOTO & COVER VAULT (Auto-compressed offline)
+  // =========================================================
+  const PhotoVault = {
+    dbPromise: null,
+    keys: new Set(),
+    cache: new Map(),
+
+    open() {
+      if (this.dbPromise) return this.dbPromise;
+      this.dbPromise = new Promise((resolve) => {
+        if (!('indexedDB' in window)) return resolve(null);
+        try {
+          const req = indexedDB.open(PHOTO_DB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(PHOTO_STORE)) db.createObjectStore(PHOTO_STORE);
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch (e) { resolve(null); }
+      });
+      return this.dbPromise;
+    },
+
+    async loadAllKeys() {
+      const db = await this.open();
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(PHOTO_STORE, 'readonly');
+          const req = tx.objectStore(PHOTO_STORE).getAllKeys();
+          req.onsuccess = () => { this.keys = new Set(req.result || []); resolve(); };
+          req.onerror = () => resolve();
+        } catch (e) { resolve(); }
+      });
+    },
+
+    async get(key) {
+      if (this.cache.has(key)) return this.cache.get(key);
+      if (this.keys.size > 0 && !this.keys.has(key)) return null;
+      const db = await this.open();
+      if (!db) return null;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(PHOTO_STORE, 'readonly');
+          const req = tx.objectStore(PHOTO_STORE).get(key);
+          req.onsuccess = () => {
+            const val = req.result || null;
+            if (val) this.cache.set(key, val);
+            resolve(val);
+          };
+          req.onerror = () => resolve(null);
+        } catch (e) { resolve(null); }
+      });
+    },
+
+    async put(key, dataUrl) {
+      const db = await this.open();
+      if (!db) return false;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(PHOTO_STORE, 'readwrite');
+          tx.objectStore(PHOTO_STORE).put(dataUrl, key);
+          tx.oncomplete = () => {
+            this.keys.add(key);
+            this.cache.set(key, dataUrl);
+            resolve(true);
+          };
+          tx.onerror = () => resolve(false);
+        } catch (e) { resolve(false); }
+      });
+    },
+
+    async del(key) {
+      const db = await this.open();
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(PHOTO_STORE, 'readwrite');
+          tx.objectStore(PHOTO_STORE).delete(key);
+          tx.oncomplete = () => {
+            this.keys.delete(key);
+            this.cache.delete(key);
+            resolve();
+          };
+          tx.onerror = () => resolve();
+        } catch (e) { resolve(); }
+      });
+    },
+
+    async deleteByPrefix(prefix) {
+      const db = await this.open();
+      if (!db || !prefix) return;
+      const toDelete = Array.from(this.keys).filter(k => k.startsWith(prefix));
+      if (!toDelete.length) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(PHOTO_STORE, 'readwrite');
+          const store = tx.objectStore(PHOTO_STORE);
+          toDelete.forEach(k => { store.delete(k); this.keys.delete(k); this.cache.delete(k); });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (e) { resolve(); }
+      });
+    },
+
+    async getAllMap() {
+      const db = await this.open();
+      if (!db) return {};
+      return new Promise((resolve) => {
+        try {
+          const out = {};
+          const tx = db.transaction(PHOTO_STORE, 'readonly');
+          const req = tx.objectStore(PHOTO_STORE).openCursor();
+          req.onsuccess = (ev) => {
+            const cursor = ev.target.result;
+            if (cursor) { out[cursor.key] = cursor.value; cursor.continue(); }
+            else resolve(out);
+          };
+          req.onerror = () => resolve({});
+        } catch (e) { resolve({}); }
+      });
+    },
+
+    async bulkPut(map) {
+      const db = await this.open();
+      if (!db || !map) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(PHOTO_STORE, 'readwrite');
+          const store = tx.objectStore(PHOTO_STORE);
+          Object.entries(map).forEach(([k, v]) => {
+            if (typeof v === 'string' && v.startsWith('data:image/')) {
+              store.put(v, k);
+              this.keys.add(k);
+              this.cache.set(k, v);
+            }
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (e) { resolve(); }
+      });
+    }
+  };
+
+  function photoKey(topicId, year, dateKey) {
+    return `${topicId}|${year}|${dateKey}`;
+  }
+
+  function songArtKey(year, monthIndex) {
+    return `song|${year}|${String(monthIndex + 1).padStart(2, '0')}`;
+  }
+
+  function compressImageSource(src, maxDim = 680, quality = 0.76) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onerror = reject;
+      img.onload = () => {
+        try {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const scale = maxDim / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const c = document.createElement('canvas');
+          c.width = width;
+          c.height = height;
+          c.getContext('2d').drawImage(img, 0, 0, width, height);
+          resolve(c.toDataURL('image/jpeg', quality));
+        } catch (e) {
+          reject(e);
+        }
+      };
+      img.src = src;
+    });
+  }
+
+  function compressImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => compressImageSource(reader.result, 720, 0.74).then(resolve, reject);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Try to cache remote cover art as an offline Data URL; fall back gracefully to URL if CDN blocks CORS
+  async function tryCacheRemoteCover(url) {
+    try {
+      const resp = await fetch(url, { mode: 'cors' });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const blob = await resp.blob();
+      const objUrl = URL.createObjectURL(blob);
+      try {
+        const dataUrl = await compressImageSource(objUrl, 480, 0.8);
+        return { dataUrl, coverUrl: url };
+      } finally {
+        URL.revokeObjectURL(objUrl);
+      }
+    } catch (e) {
+      return { dataUrl: null, coverUrl: url };
+    }
+  }
+
+  // =========================================================
+  // KEYLESS MEDIA COVER SEARCH (Movies, TV, Books, Games, Music)
+  // =========================================================
+  async function fetchJson(url, timeoutMs = 8000, externalSignal = null) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const onExtAbort = () => ctrl.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) { clearTimeout(timer); throw new DOMException('Aborted', 'AbortError'); }
+      externalSignal.addEventListener('abort', onExtAbort, { once: true });
+    }
+    try {
+      const r = await fetch(url, { signal: ctrl.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally {
+      clearTimeout(timer);
+      if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
+    }
+  }
+
+  function upgradeItunesArt(url) {
+    return url ? url.replace(/\/\d+x\d+bb\./, '/400x400bb.') : '';
+  }
+
+  function titleMatchScore(title, query) {
+    const t = String(title || '').toLowerCase().replace(/^the\s+/, '').trim();
+    const tRaw = String(title || '').toLowerCase().trim();
+    const q = String(query || '').toLowerCase().trim();
+    const qNoThe = q.replace(/^the\s+/, '').trim();
+    if (!q) return 0;
+    if (tRaw === q || t === qNoThe) return 120;
+    if (tRaw.startsWith(q) || (qNoThe.length >= 2 && t.startsWith(qNoThe))) return 80;
+    // Word boundary prefix match (e.g. "dark knight" matches "The Dark Knight")
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(^|[\\s:\\-])${escaped}`).test(tRaw)) return 55;
+    if (tRaw.includes(q)) return 30;
+    // Check if all query words appear in the title
+    const words = q.split(/\s+/).filter(w => w.length >= 2);
+    if (words.length > 1 && words.every(w => tRaw.includes(w))) return 22;
+    return -35;
+  }
+
+  async function wikiPrefixLookup(prefix, limit, signal) {
+    const enc = encodeURIComponent(prefix);
+    const data = await fetchJson(
+      `https://en.wikipedia.org/w/api.php?action=query&generator=prefixsearch&gpssearch=${enc}&gpslimit=${limit}&prop=pageimages|description&piprop=thumbnail&pilicense=any&pithumbsize=400&format=json&origin=*`,
+      8000, signal
+    );
+    const pages = data && data.query && data.query.pages ? Object.values(data.query.pages) : [];
+    return pages.sort((a, b) => (a.index || 99) - (b.index || 99));
+  }
+
+  async function searchMediaCovers(query, mediaType, creator = '', signal = null) {
+    const q = (query || '').trim();
+    const by = (creator || '').trim();
+    if (!q && !by) return [];
+    const combined = [q, by].filter(Boolean).join(' ');
+    const enc = encodeURIComponent(combined);
+    const encTitle = encodeURIComponent(q || by);
+    const encBy = encodeURIComponent(by);
+    const results = [];
+
+    if (mediaType === 'movie') {
+      const needsThe = q && !/^the\s+/i.test(q);
+      const calls = [
+        wikiPrefixLookup(q, 16, signal),
+        needsThe ? wikiPrefixLookup(`The ${q}`, 8, signal) : Promise.resolve([]),
+        fetchJson(`https://itunes.apple.com/search?term=${enc}&media=movie&entity=movie&attribute=movieTerm&limit=10`, 8000, signal),
+        fetchJson(`https://api.tvmaze.com/search/shows?q=${encTitle}`, 8000, signal)
+      ];
+      const [wikiRes, wikiTheRes, itunesRes, tvRes] = await Promise.allSettled(calls);
+      if (signal && signal.aborted) return [];
+
+      const MOVIE_TV_RE = /\b(film|movie|television|tv|series|miniseries|sitcom|anime|animated|drama|comedy|thriller|sci-fi|science fiction|horror|superhero|documentary|show|cartoon|soap opera|anthology)\b/i;
+      const NOISE_RE = /\b(list of|soundtrack|discography|characters|episodes|season \d|franchise|novel|video game|album|song)\b/i;
+
+      const addWikiPages = (pages, rankPenalty = 0) => {
+        pages.forEach((p, idx) => {
+          if (!p.thumbnail || !p.thumbnail.source) return;
+          const rawTitle = p.title || '';
+          const desc = p.description || '';
+          if (NOISE_RE.test(rawTitle)) return;
+          if (!MOVIE_TV_RE.test(desc) && !/\((?:\d{4}\s+)?(?:film|tv series|television series|miniseries)\)/i.test(rawTitle)) return;
+          const cleanTitle = rawTitle.replace(/\s*\([^)]*\)$/, '');
+          const tm = titleMatchScore(cleanTitle, q);
+          if (tm < 20) return;
+          const yrMatch = desc.match(/\b(19\d\d|20\d\d)\b/) || rawTitle.match(/\b(19\d\d|20\d\d)\b/);
+          const yr = yrMatch ? yrMatch[1] : '';
+          const isTv = /\b(television|tv|series|miniseries|sitcom|anime)\b/i.test(desc + ' ' + rawTitle);
+          const creatorBonus = by && (`${desc} ${yr}`).toLowerCase().includes(by.toLowerCase()) ? 45 : 0;
+          // Wikipedia prefixsearch index IS global popularity rank!
+          const popScore = Math.max(0, 68 - idx * 4) - rankPenalty;
+          results.push({
+            title: cleanTitle,
+            creator: yr || by || '',
+            sub: `${isTv ? 'TV' : 'Movie'}${yr ? ' · ' + yr : ''}`,
+            cover: p.thumbnail.source,
+            square: false,
+            score: tm + popScore + creatorBonus
+          });
+        });
+      };
+
+      if (wikiRes.status === 'fulfilled') addWikiPages(wikiRes.value, 0);
+      if (wikiTheRes.status === 'fulfilled') addWikiPages(wikiTheRes.value, 4);
+
+      if (itunesRes.status === 'fulfilled' && Array.isArray(itunesRes.value.results)) {
+        itunesRes.value.results.forEach((item, idx) => {
+          if (!item.artworkUrl100) return;
+          const title = item.trackName || q;
+          const tm = titleMatchScore(title, q);
+          if (tm < 22) return;
+          const yr = (item.releaseDate || '').slice(0, 4);
+          const creatorBonus = by && (`${item.artistName || ''} ${yr}`).toLowerCase().includes(by.toLowerCase()) ? 45 : 0;
+          results.push({
+            title,
+            creator: item.artistName || yr,
+            sub: `Movie · ${yr}`,
+            cover: upgradeItunesArt(item.artworkUrl100),
+            square: false,
+            score: tm + Math.max(0, 46 - idx * 3) + (yr && Number(yr) >= 2000 ? 10 : 0) + creatorBonus
+          });
+        });
+      }
+
+      if (tvRes.status === 'fulfilled' && Array.isArray(tvRes.value)) {
+        tvRes.value.slice(0, 8).forEach(entry => {
+          const s = entry.show;
+          const img = s && s.image && (s.image.medium || s.image.original);
+          if (!img) return;
+          const title = s.name || q;
+          const tm = titleMatchScore(title, q);
+          // Strict filter: drop fuzzy non-matches like "Scrubs: Interns" for "interst"!
+          if (tm < 30) return;
+          const yr = (s.premiered || '').slice(0, 4);
+          const popBonus = (typeof s.weight === 'number' ? s.weight * 0.5 : 0)
+            + (s.rating && s.rating.average ? s.rating.average * 2 : 0);
+          const creatorBonus = by && yr.includes(by) ? 35 : 0;
+          results.push({
+            title,
+            creator: yr,
+            sub: `TV · ${yr}`,
+            cover: img.replace(/^http:/, 'https:'),
+            square: false,
+            score: tm + popBonus + creatorBonus
+          });
+        });
+      }
+    } else if (mediaType === 'book') {
+      const olUrl = (q && by)
+        ? `https://openlibrary.org/search.json?title=${encTitle}&author=${encBy}&sort=editions&limit=10&fields=title,author_name,first_publish_year,cover_i,edition_count`
+        : `https://openlibrary.org/search.json?q=${enc}&sort=editions&limit=10&fields=title,author_name,first_publish_year,cover_i,edition_count`;
+      const [olRes, wikiRes] = await Promise.allSettled([
+        fetchJson(olUrl, 8000, signal),
+        (!by && q.length >= 3) ? wikiPrefixLookup(q, 10, signal) : Promise.resolve([])
+      ]);
+      if (signal && signal.aborted) return [];
+
+      if (olRes.status === 'fulfilled') {
+        (olRes.value.docs || []).forEach(doc => {
+          if (!doc.cover_i) return;
+          const title = doc.title || q;
+          const author = (doc.author_name && doc.author_name[0]) || '';
+          const isGuide = /\b(summary of|study guide|sparknotes|cliffsnotes|workbook)\b/i.test(title);
+          const edBonus = Math.min(48, Math.log2((doc.edition_count || 1) + 1) * 7.5);
+          const authBonus = by && author.toLowerCase().includes(by.toLowerCase()) ? 40 : 0;
+          results.push({
+            title,
+            creator: author,
+            sub: author || String(doc.first_publish_year || 'Book'),
+            cover: `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`,
+            square: false,
+            score: titleMatchScore(title, q) + edBonus + authBonus - (isGuide ? 80 : 0)
+          });
+        });
+      }
+      if (wikiRes.status === 'fulfilled') {
+        wikiRes.value.forEach((p, idx) => {
+          if (!p.thumbnail || !p.thumbnail.source) return;
+          const desc = p.description || '';
+          if (!/\b(novel|book|memoir|biography|novella|manga|autobiography|trilogy)\b/i.test(desc)) return;
+          const cleanTitle = (p.title || '').replace(/\s*\([^)]*\)$/, '');
+          const tm = titleMatchScore(cleanTitle, q);
+          if (tm < 25) return;
+          const byMatch = desc.match(/\bby\s+([A-Z][^.(),]+)/);
+          const author = byMatch ? byMatch[1].trim() : '';
+          results.push({
+            title: cleanTitle,
+            creator: author,
+            sub: author || 'Book',
+            cover: p.thumbnail.source,
+            square: false,
+            score: tm + Math.max(0, 42 - idx * 3)
+          });
+        });
+      }
+      if (results.length < 3) {
+        try {
+          const eb = await fetchJson(`https://itunes.apple.com/search?term=${enc}&media=ebook&limit=5`, 8000, signal);
+          (eb.results || []).forEach((item, idx) => {
+            if (!item.artworkUrl100) return;
+            const title = item.trackName || q;
+            results.push({
+              title,
+              creator: item.artistName || '',
+              sub: item.artistName || 'Book',
+              cover: upgradeItunesArt(item.artworkUrl100),
+              square: false,
+              score: titleMatchScore(title, q) + Math.max(0, 22 - idx * 3)
+            });
+          });
+        } catch (e) { if (signal && signal.aborted) return []; }
+      }
+    } else if (mediaType === 'game') {
+      const GAME_RE = /\b(video game|game|role-playing|rpg|shooter|platformer|action-adventure|fighting|racing|simulation|sandbox|mmorpg|survival|battle royale)\b/i;
+      const NOISE_RE = /\b(list of|soundtrack|characters|development|music of|controvers|mod|speedrun|location)\b/i;
+      const [prefRes, searchRes] = await Promise.allSettled([
+        wikiPrefixLookup(q, 16, signal),
+        fetchJson(
+          `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${enc}+video+game&gsrlimit=8&prop=pageimages|description&piprop=thumbnail&pilicense=any&pithumbsize=400&format=json&origin=*`,
+          8000, signal
+        )
+      ]);
+      if (signal && signal.aborted) return [];
+
+      const addGamePages = (pages, basePop) => {
+        pages.forEach((p, idx) => {
+          if (!p.thumbnail || !p.thumbnail.source) return;
+          const rawTitle = p.title || '';
+          const desc = p.description || '';
+          if (NOISE_RE.test(rawTitle)) return;
+          if (!GAME_RE.test(desc) && !/\(video game\)/i.test(rawTitle)) return;
+          const cleanTitle = rawTitle.replace(/\s*\([^)]*\)$/, '');
+          const tm = titleMatchScore(cleanTitle, q);
+          if (tm < 20) return;
+          const yrMatch = desc.match(/\b(19\d\d|20\d\d)\b/);
+          const yr = yrMatch ? yrMatch[1] : '';
+          results.push({
+            title: cleanTitle,
+            creator: by || yr || '',
+            sub: `Game${yr ? ' · ' + yr : ''}`,
+            cover: p.thumbnail.source,
+            square: false,
+            score: tm + Math.max(0, basePop - idx * 4)
+          });
+        });
+      };
+      if (prefRes.status === 'fulfilled') addGamePages(prefRes.value, 65);
+      if (searchRes.status === 'fulfilled') {
+        const sPages = searchRes.value && searchRes.value.query && searchRes.value.query.pages
+          ? Object.values(searchRes.value.query.pages).sort((a, b) => (a.index || 99) - (b.index || 99))
+          : [];
+        addGamePages(sPages, 38);
+      }
+    } else {
+      try {
+        const [songRes, albumRes] = await Promise.allSettled([
+          fetchJson(`https://itunes.apple.com/search?term=${enc}&media=music&entity=song&limit=16`, 8000, signal),
+          fetchJson(`https://itunes.apple.com/search?term=${enc}&media=music&entity=album&limit=6`, 8000, signal)
+        ]);
+        if (signal && signal.aborted) return [];
+        const JUNK_MUSIC_RE = /\b(karaoke|tribute|lullaby|ringtone|8-bit|in the style of|made famous by)\b/i;
+        const userAskedJunk = JUNK_MUSIC_RE.test(combined);
+        const addMusicItems = (list, isAlbum) => {
+          (list || []).filter(item => item.artworkUrl100).forEach((item, idx) => {
+            const title = (isAlbum ? item.collectionName : (item.trackName || item.collectionName)) || q;
+            const artist = item.artistName || '';
+            const fullText = `${title} ${artist}`;
+            const junkPen = (!userAskedJunk && JUNK_MUSIC_RE.test(fullText)) ? -55 : 0;
+            const artistBonus = by && artist.toLowerCase().includes(by.toLowerCase()) ? 48 : 0;
+            const matchScore = Math.max(
+              titleMatchScore(title, q || combined),
+              titleMatchScore(fullText, combined)
+            );
+            const popBonus = Math.max(0, (isAlbum ? 22 : 30) - idx * 2);
+            results.push({
+              title,
+              artist,
+              creator: artist,
+              sub: isAlbum ? `${artist || 'Album'} · Album` : (artist || 'Music'),
+              cover: upgradeItunesArt(item.artworkUrl100),
+              url: item.trackViewUrl || item.collectionViewUrl || '',
+              square: true,
+              score: matchScore + artistBonus + popBonus + junkPen
+            });
+          });
+        };
+        if (songRes.status === 'fulfilled') addMusicItems(songRes.value && songRes.value.results, false);
+        if (albumRes.status === 'fulfilled') addMusicItems(albumRes.value && albumRes.value.results, true);
+      } catch (e) { if (signal && signal.aborted) return []; }
+    }
+
+    // Sort by smart popularity + prefix score, then dedupe by cover URL and normalized title
+    results.sort((a, b) => (b.score || 0) - (a.score || 0));
+    const seenCovers = new Set();
+    const seenTitles = new Set();
+    return results.filter(r => {
+      if (!r.cover || seenCovers.has(r.cover)) return false;
+      const tKey = `${r.title.toLowerCase().trim()}|${(r.sub || '').slice(0, 5)}`;
+      if (seenTitles.has(tKey)) return false;
+      seenCovers.add(r.cover);
+      seenTitles.add(tKey);
+      return true;
+    }).slice(0, 8);
+  }
+
+  function detectMusicPlatform(url) {
+    const u = String(url || '').toLowerCase();
+    if (u.includes('spotify.com')) return { id: 'spotify', label: 'Spotify', color: '#1db954', text: '#091c10' };
+    if (u.includes('music.apple.com') || u.includes('itunes.apple.com')) return { id: 'apple', label: 'Apple Music', color: '#fa2d48', text: '#ffffff' };
+    if (u.includes('music.youtube.com') || u.includes('youtube.com') || u.includes('youtu.be')) return { id: 'youtube', label: 'YouTube Music', color: '#ff0033', text: '#ffffff' };
+    return { id: 'other', label: 'Soundtrack', color: null, text: '#ffffff' };
+  }
+
+  async function autoFillSongFromUrl(rawUrl) {
+    const url = String(rawUrl || '').trim();
+    if (!url) return null;
+    const plat = detectMusicPlatform(url);
+
+    // Spotify public keyless oEmbed
+    if (plat.id === 'spotify') {
+      try {
+        const data = await fetchJson(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`);
+        let title = data.title || '';
+        let artist = data.author_name || '';
+        if (!artist && title.includes(' - ')) {
+          const parts = title.split(' - ');
+          title = parts[0].trim();
+          artist = parts.slice(1).join(' - ').trim();
+        }
+        return { title, artist, cover: data.thumbnail_url || '', platform: plat.id, url };
+      } catch (e) {}
+    }
+
+    // Apple Music / iTunes ID lookup
+    if (plat.id === 'apple') {
+      try {
+        const trackMatch = url.match(/[?&]i=(\d+)/);
+        const albumMatch = url.match(/\/(\d{6,})(?:[?#]|$)/);
+        const id = (trackMatch && trackMatch[1]) || (albumMatch && albumMatch[1]);
+        if (id) {
+          const data = await fetchJson(`https://itunes.apple.com/lookup?id=${id}`);
+          const item = data && data.results && data.results[0];
+          if (item) {
+            return {
+              title: item.trackName || item.collectionName || '',
+              artist: item.artistName || '',
+              cover: upgradeItunesArt(item.artworkUrl100 || ''),
+              platform: plat.id,
+              url
+            };
+          }
+        }
+      } catch (e) {}
+    }
+
+    return null;
+  }
+
+  // =========================================================
+  // STATE MANAGEMENT
+  // =========================================================
+  function defaultState() {
+    return {
+      currentYear: new Date().getFullYear(),
+      activeTopicId: 'topic_mood',
+      prefs: {
+        theme: 'obsidian',
+        pixelStyle: 'rounded',
+        pixelAnim: 'pop',
+        colorblind: false,
+        posterWatermark: true,
+        dismissedRecapKey: '',
+        celebratedMilestones: [],
+        onboarded: false,
+        displayName: '',
+        reminderEnabled: false,
+        reminderTime: '21:00',
+        lastBackupAt: null
+      },
+      topics: [
+        {
+          id: 'topic_mood',
+          name: 'Mood',
+          multi: false,
+          mediaType: 'none',
+          options: JSON.parse(JSON.stringify(TOPIC_PRESETS[0].options))
+        },
+        {
+          id: 'topic_habits',
+          name: 'Daily Habits',
+          multi: true,
+          mediaType: 'none',
+          options: JSON.parse(JSON.stringify(TOPIC_PRESETS[1].options))
+        }
+      ],
+      entries: {},
+      partners: [],
+      monthlySongs: {} // monthlySongs[year][monthIndex] = { title, artist, url, platform, coverUrl }
+    };
+  }
+
+  function ensureStateShape(s) {
+    if (!s.prefs || typeof s.prefs !== 'object') s.prefs = {};
+    if (!THEMES.some(t => t.id === s.prefs.theme)) s.prefs.theme = 'obsidian';
+    if (!PIXEL_STYLES.some(p => p.id === s.prefs.pixelStyle)) s.prefs.pixelStyle = 'rounded';
+    if (!PIXEL_ANIMS.some(a => a.id === s.prefs.pixelAnim)) s.prefs.pixelAnim = 'pop';
+    if (typeof s.prefs.colorblind !== 'boolean') s.prefs.colorblind = false;
+    if (typeof s.prefs.posterWatermark !== 'boolean') s.prefs.posterWatermark = true;
+    if (typeof s.prefs.dismissedRecapKey !== 'string') s.prefs.dismissedRecapKey = '';
+    if (!Array.isArray(s.prefs.celebratedMilestones)) s.prefs.celebratedMilestones = [];
+    if (typeof s.prefs.onboarded !== 'boolean') s.prefs.onboarded = false;
+    if (typeof s.prefs.displayName !== 'string') s.prefs.displayName = '';
+    if (typeof s.prefs.reminderEnabled !== 'boolean') s.prefs.reminderEnabled = false;
+    if (typeof s.prefs.reminderTime !== 'string') s.prefs.reminderTime = '21:00';
+    if (s.prefs.lastBackupAt !== null && typeof s.prefs.lastBackupAt !== 'number') s.prefs.lastBackupAt = null;
+    if (!Array.isArray(s.partners)) s.partners = [];
+    if (!s.entries || typeof s.entries !== 'object') s.entries = {};
+    if (!s.monthlySongs || typeof s.monthlySongs !== 'object') s.monthlySongs = {};
+    (s.topics || []).forEach(t => {
+      if (!t.mediaType) t.mediaType = 'none';
+    });
+    return s;
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      if (!parsed.topics || !parsed.topics.length) return defaultState();
+      return ensureStateShape(parsed);
+    } catch (e) {
+      return defaultState();
+    }
+  }
+
+  let state = loadState();
+  let quickPaintOptionId = null;
+  let selectedDate = null;
+  let editingTopicId = null;
+  let lastPoppedKey = null;
+  let toastTimer = null;
+  let insightsTab = 'overview';
+  let viewMode = 'grid'; // 'grid' | 'month' | 'shelf'
+  let focusedMonth = new Date().getMonth();
+  let shelfFilterOptId = 'all';
+  let shelfSortBy = 'newest';
+  let shelfSearchQuery = '';
+  let lastPoppedColor = '';
+  let activePartnerId = null;
+  let deferredInstallPrompt = null;
+  let reminderDismissedSession = false;
+  let hoverToken = 0;
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      showToast('Storage full or restricted in private mode');
+    }
+  }
+
+  function hapticTap(ms = 10) {
+    try {
+      if (navigator.vibrate) navigator.vibrate(ms);
+    } catch (e) {}
+  }
+
+  let activeUndoFn = null;
+
+  function showToast(msg, undoFn = null) {
+    const el = document.getElementById('toast');
+    const msgEl = document.getElementById('toast-msg');
+    const undoBtn = document.getElementById('toast-undo-btn');
+    msgEl.textContent = msg;
+    activeUndoFn = typeof undoFn === 'function' ? undoFn : null;
+    undoBtn.style.display = activeUndoFn ? 'inline-block' : 'none';
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.remove('show');
+      activeUndoFn = null;
+    }, activeUndoFn ? 6000 : 2500);
+  }
+
+  document.getElementById('toast-undo-btn').onclick = async () => {
+    const fn = activeUndoFn;
+    activeUndoFn = null;
+    document.getElementById('toast').classList.remove('show');
+    clearTimeout(toastTimer);
+    if (fn) await fn();
+  };
+
+  function getActiveTheme() {
+    return THEMES.find(t => t.id === state.prefs.theme) || THEMES[0];
+  }
+
+  function getOptionColor(topic, opt) {
+    if (!opt) return '#e5b368';
+    if (!state.prefs.colorblind) return opt.color;
+    const idx = topic && Array.isArray(topic.options) ? topic.options.findIndex(o => o.id === opt.id) : -1;
+    return COLORBLIND_PALETTE[(idx >= 0 ? idx : 0) % COLORBLIND_PALETTE.length];
+  }
+
+  function applyPreferences() {
+    const themeObj = getActiveTheme();
+    document.documentElement.setAttribute('data-theme', themeObj.id);
+    document.documentElement.setAttribute('data-pixel-style', state.prefs.pixelStyle);
+    document.documentElement.setAttribute('data-pixel-anim', state.prefs.pixelAnim || 'pop');
+    document.getElementById('meta-theme-color').setAttribute('content', themeObj.bg);
+    updateDynamicIcon(themeObj);
+  }
+
+  let lastIconThemeId = null;
+
+  function updateDynamicIcon(themeObj) {
+    if (lastIconThemeId === themeObj.id) return;
+    lastIconThemeId = themeObj.id;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 192;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = themeObj.bg;
+      ctx.fillRect(0, 0, 192, 192);
+      const tiles = [
+        { c: 0, r: 0, top: '#4ecea0', base: '#2ea87e', star: false },
+        { c: 1, r: 0, top: '#f7ce8a', base: '#e5b368', star: false },
+        { c: 0, r: 1, top: '#f49a80', base: '#e07a5f', star: false },
+        { c: 1, r: 1, top: '#ba9cf0', base: '#9d7cd8', star: true }
+      ];
+      const margin = 34;
+      const gap = 12;
+      const size = (192 - margin * 2 - gap) / 2;
+      const rad = 16;
+      tiles.forEach(t => {
+        const x = margin + t.c * (size + gap);
+        const y = margin + t.r * (size + gap);
+        const grad = ctx.createLinearGradient(x, y, x, y + size);
+        grad.addColorStop(0, t.top);
+        grad.addColorStop(1, t.base);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, y, size, size, rad);
+        else ctx.rect(x, y, size, size);
+        ctx.fill();
+        if (t.star) {
+          const cx = x + size / 2;
+          const cy = y + size / 2;
+          const outer = size * 0.30;
+          const inner = size * 0.105;
+          ctx.fillStyle = '#fffdf8';
+          ctx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const ang = -Math.PI / 2 + i * (Math.PI / 4);
+            const r = i % 2 === 0 ? outer : inner;
+            const px = cx + Math.cos(ang) * r;
+            const py = cy + Math.sin(ang) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+      });
+      const iconUrl = canvas.toDataURL('image/png');
+      document.getElementById('apple-icon-link').href = iconUrl;
+      document.getElementById('favicon-link').href = iconUrl;
+    } catch (e) {}
+  }
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const btn = document.getElementById('pwa-install-btn');
+    if (btn) btn.style.display = 'block';
+  });
+
+  // =========================================================
+  // DATE & ENTRY HELPERS
+  // =========================================================
+  function getActiveTopic() {
+    return state.topics.find(t => t.id === state.activeTopicId) || state.topics[0];
+  }
+
+  function isLeapYear(year) {
+    return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+  }
+
+  function daysInYear(year) {
+    return isLeapYear(year) ? 366 : 365;
+  }
+
+  function isValidDate(year, monthIndex, day) {
+    const d = new Date(year, monthIndex, day);
+    return d.getFullYear() === year && d.getMonth() === monthIndex && d.getDate() === day;
+  }
+
+  function formatDateKey(monthIndex, day) {
+    return String(monthIndex + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+  }
+
+  function parseDateKey(dateKey) {
+    const [mm, dd] = dateKey.split('-').map(Number);
+    return { monthIndex: mm - 1, day: dd };
+  }
+
+  function getEntry(topicId, year, dateKey) {
+    return (((state.entries[topicId] || {})[year] || {})[dateKey]) || { colors: [], note: '', highlight: '', creator: '', coverUrl: '' };
+  }
+
+  function setEntry(topicId, year, dateKey, entry) {
+    if (!state.entries[topicId]) state.entries[topicId] = {};
+    if (!state.entries[topicId][year]) state.entries[topicId][year] = {};
+    const hasColors = entry.colors && entry.colors.length > 0;
+    const hasNote = entry.note && entry.note.trim();
+    const hasHighlight = entry.highlight && entry.highlight.trim();
+    const hasCreator = entry.creator && entry.creator.trim();
+    const hasCoverUrl = entry.coverUrl && entry.coverUrl.trim();
+    if (!hasColors && !hasNote && !hasHighlight && !hasCreator && !hasCoverUrl) {
+      delete state.entries[topicId][year][dateKey];
+    } else {
+      const clean = { colors: entry.colors || [], note: entry.note || '' };
+      if (hasHighlight) clean.highlight = entry.highlight.trim();
+      if (hasCreator) clean.creator = entry.creator.trim();
+      if (hasCoverUrl) clean.coverUrl = entry.coverUrl.trim();
+      state.entries[topicId][year][dateKey] = clean;
+    }
+    saveState();
+  }
+
+  function getMonthlySong(year, monthIndex) {
+    return ((state.monthlySongs[year] || {})[monthIndex]) || null;
+  }
+
+  function setMonthlySong(year, monthIndex, songObj) {
+    if (!state.monthlySongs[year]) state.monthlySongs[year] = {};
+    if (!songObj || (!songObj.title && !songObj.url)) {
+      delete state.monthlySongs[year][monthIndex];
+    } else {
+      state.monthlySongs[year][monthIndex] = songObj;
+    }
+    saveState();
+  }
+
+  function pluralDays(n) {
+    return n === 1 ? '1 day' : `${n} days`;
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function isSafeExternalUrl(url) {
+    return /^https?:\/\//i.test(String(url || '').trim());
+  }
+
+  // Luminance-aware text contrast (#111 on light swatches, #fff on dark swatches)
+  function contrastTextColor(hex) {
+    const m = String(hex || '').trim().match(/^#?([0-9a-f]{6})$/i);
+    if (!m) return '#111111';
+    const n = parseInt(m[1], 16);
+    const r = (n >> 16) & 255;
+    const g = (n >> 8) & 255;
+    const b = n & 255;
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.56 ? '#111111' : '#ffffff';
+  }
+
+  function isMediaTopic(topic) {
+    return Boolean(topic && topic.mediaType && topic.mediaType !== 'none');
+  }
+
+  function getOptionRating(topic, optId) {
+    if (!topic || !optId) return null;
+    const idx = topic.options.findIndex(o => o.id === optId);
+    if (idx === -1) return null;
+    const lbl = topic.options[idx].label || '';
+    const m = lbl.match(/(\d(?:\.\d)?)\s*\/\s*5/);
+    if (m) return Number(m[1]);
+    if (isMediaTopic(topic) && topic.options.length === 5) return 5 - idx;
+    return null;
+  }
+
+  function formatStars(rating) {
+    if (!rating) return '';
+    const full = Math.round(rating);
+    return '★'.repeat(Math.max(0, Math.min(5, full))) + '☆'.repeat(Math.max(0, 5 - full));
+  }
+
+  function daysBetweenKeys(year, keyA, keyB) {
+    const a = parseDateKey(keyA);
+    const b = parseDateKey(keyB);
+    const da = new Date(year, a.monthIndex, a.day);
+    const db = new Date(year, b.monthIndex, b.day);
+    return Math.round(Math.abs(db - da) / 86400000);
+  }
+
+  // Only merge identical titles when logged within 5 days of each other (so daily Book reading groups into "4d",
+  // while rewatching a Movie months later stays 2 distinct diary entries).
+  function collectShelfItems(topic, year) {
+    const yearData = (state.entries[topic.id] || {})[year] || {};
+    const optMap = {};
+    topic.options.forEach(o => { optMap[o.id] = o; });
+
+    const keys = Object.keys(yearData).sort();
+    const groups = [];
+    const lastByTitle = new Map();
+
+    keys.forEach(dk => {
+      const e = yearData[dk];
+      const validCols = (e.colors || []).filter(cid => optMap[cid]);
+      const pKey = photoKey(topic.id, year, dk);
+      const hasVault = PhotoVault.keys.has(pKey);
+      const hasAnything = validCols.length > 0 || (e.highlight && e.highlight.trim()) || (e.note && e.note.trim()) || hasVault || e.coverUrl;
+      if (!hasAnything) return;
+
+      const title = (e.highlight || '').trim();
+      const normTitle = title ? title.toLowerCase() : '';
+      const primaryOptId = validCols[0] || null;
+      const primaryOpt = primaryOptId ? optMap[primaryOptId] : null;
+      const rating = getOptionRating(topic, primaryOptId);
+
+      const prevGroup = normTitle ? lastByTitle.get(normTitle) : null;
+      if (prevGroup && daysBetweenKeys(year, prevGroup.latestDateKey, dk) <= 5) {
+        prevGroup.daysCount++;
+        prevGroup.latestDateKey = dk;
+        if (primaryOpt) { prevGroup.optId = primaryOptId; prevGroup.opt = primaryOpt; prevGroup.rating = rating; }
+        if (e.creator && e.creator.trim()) prevGroup.creator = e.creator.trim();
+        if (e.note && e.note.trim()) prevGroup.note = e.note.trim();
+        if (hasVault) prevGroup.photoKey = pKey;
+        if (e.coverUrl) prevGroup.coverUrl = e.coverUrl;
+      } else {
+        const item = {
+          title: title || `${MONTHS_ABBR[parseDateKey(dk).monthIndex]} ${parseDateKey(dk).day}`,
+          hasExplicitTitle: Boolean(title),
+          creator: (e.creator || '').trim(),
+          note: (e.note || '').trim(),
+          firstDateKey: dk,
+          latestDateKey: dk,
+          daysCount: 1,
+          optId: primaryOptId,
+          opt: primaryOpt,
+          rating,
+          photoKey: hasVault ? pKey : null,
+          coverUrl: e.coverUrl || ''
+        };
+        groups.push(item);
+        if (normTitle) lastByTitle.set(normTitle, item);
+      }
+    });
+
+    return groups.sort((a, b) => b.latestDateKey.localeCompare(a.latestDateKey));
+  }
+
+  function formatDateSpan(firstKey, latestKey) {
+    const a = parseDateKey(firstKey);
+    const b = parseDateKey(latestKey);
+    if (firstKey === latestKey) return `${MONTHS_ABBR[a.monthIndex]} ${a.day}`;
+    if (a.monthIndex === b.monthIndex) return `${MONTHS_ABBR[a.monthIndex]} ${a.day}–${b.day}`;
+    return `${MONTHS_ABBR[a.monthIndex]} ${a.day} – ${MONTHS_ABBR[b.monthIndex]} ${b.day}`;
+  }
+
+  // =========================================================
+  // STATS & ON-DEVICE SMART PATTERNS ENGINE
+  // =========================================================
+  function computeStats(topic, year) {
+    const yearData = (state.entries[topic.id] || {})[year] || {};
+    const validIds = new Set(topic.options.map(o => o.id));
+    const counts = {};
+    topic.options.forEach(o => counts[o.id] = 0);
+
+    const monthlyCounts = new Array(12).fill(0);
+    const weekdayCounts = new Array(7).fill(0);
+    const loggedSet = new Set();
+    let totalLoggedDays = 0;
+    let bestStreak = 0;
+    let run = 0;
+    const allKeys = [];
+
+    for (let m = 0; m < 12; m++) {
+      for (let d = 1; d <= 31; d++) {
+        if (!isValidDate(year, m, d)) continue;
+        const key = formatDateKey(m, d);
+        allKeys.push(key);
+        const entry = yearData[key];
+        const cols = entry && entry.colors ? entry.colors.filter(cid => validIds.has(cid)) : [];
+        if (cols.length > 0) {
+          totalLoggedDays++;
+          monthlyCounts[m]++;
+          weekdayCounts[new Date(year, m, d).getDay()]++;
+          loggedSet.add(key);
+          cols.forEach(cid => { counts[cid]++; });
+          run++;
+          if (run > bestStreak) bestStreak = run;
+        } else {
+          run = 0;
+        }
+      }
+    }
+
+    let currentStreak = 0;
+    const now = new Date();
+    if (year === now.getFullYear()) {
+      const todayKey = formatDateKey(now.getMonth(), now.getDate());
+      let idx = allKeys.indexOf(todayKey);
+      if (idx !== -1 && !loggedSet.has(allKeys[idx])) idx--;
+      while (idx >= 0 && loggedSet.has(allKeys[idx])) { currentStreak++; idx--; }
+    } else if (totalLoggedDays > 0) {
+      let idx = allKeys.length - 1;
+      while (idx >= 0 && !loggedSet.has(allKeys[idx])) idx--;
+      while (idx >= 0 && loggedSet.has(allKeys[idx])) { currentStreak++; idx--; }
+    }
+
+    return { counts, totalLoggedDays, totalPossibleDays: daysInYear(year), currentStreak, bestStreak, monthlyCounts, weekdayCounts };
+  }
+
+  function isPositiveFirstScale(topic) {
+    if (!topic || topic.multi || topic.options.length < 2) return false;
+    if (getOptionRating(topic, topic.options[0].id) !== null) return true;
+    const nameLow = (topic.name || '').toLowerCase();
+    return nameLow.includes('mood') || nameLow.includes('sleep') || nameLow.includes('energy') || topic.id === 'topic_mood';
+  }
+
+  function computeSmartPatterns(activeTopic, year) {
+    const correlations = [];
+    const earlyTrends = [];
+    let bestOverlapCount = 0;
+    let bestPairNames = null;
+    const otherTopics = state.topics.filter(t => t.id !== activeTopic.id);
+
+    otherTopics.forEach(other => {
+      const scaleTopic = isPositiveFirstScale(activeTopic) ? activeTopic : (isPositiveFirstScale(other) ? other : null);
+      const driverTopic = scaleTopic === activeTopic ? other : activeTopic;
+      if (!scaleTopic || !driverTopic) return;
+
+      const scaleData = (state.entries[scaleTopic.id] || {})[year] || {};
+      const driverData = (state.entries[driverTopic.id] || {})[year] || {};
+      const positiveIds = new Set(scaleTopic.options.slice(0, Math.min(2, scaleTopic.options.length - 1)).map(o => o.id));
+      const positiveLabel = scaleTopic.options.slice(0, Math.min(2, scaleTopic.options.length - 1))
+        .map(o => o.label.split(/[\/·]/)[0].trim()).join(' / ');
+
+      // Strictly intersect dates where BOTH topics were logged
+      const sharedKeys = Object.keys(scaleData).filter(k =>
+        (scaleData[k].colors || []).length > 0 &&
+        driverData[k] && (driverData[k].colors || []).length > 0
+      );
+      if (sharedKeys.length > bestOverlapCount) {
+        bestOverlapCount = sharedKeys.length;
+        bestPairNames = [scaleTopic.name, driverTopic.name];
+      }
+      if (sharedKeys.length < 3) return;
+
+      driverTopic.options.forEach(opt => {
+        let withTotal = 0, withPos = 0, withoutTotal = 0, withoutPos = 0;
+        sharedKeys.forEach(k => {
+          const isPos = (scaleData[k].colors || []).some(cid => positiveIds.has(cid));
+          const hasDriver = (driverData[k].colors || []).includes(opt.id);
+          if (hasDriver) { withTotal++; if (isPos) withPos++; }
+          else { withoutTotal++; if (isPos) withoutPos++; }
+        });
+        const withRate = withTotal > 0 ? Math.round((withPos / withTotal) * 100) : 0;
+        const baseRate = withoutTotal > 0 ? Math.round((withoutPos / withoutTotal) * 100) : withRate;
+        const item = {
+          driverTopic: driverTopic.name,
+          driverLabel: opt.label,
+          driverColor: getOptionColor(other, opt),
+          scaleTopic: scaleTopic.name,
+          positiveLabel,
+          withPos,
+          withTotal,
+          withoutPos,
+          withoutTotal,
+          withRate,
+          baseRate,
+          lift: withRate - baseRate
+        };
+        if (sharedKeys.length >= 7 && withTotal >= 4 && withoutTotal >= 2) {
+          correlations.push(item);
+        } else if (withTotal >= 3) {
+          earlyTrends.push(item);
+        }
+      });
+    });
+
+    correlations.sort((a, b) => (b.lift - a.lift) || (b.withTotal - a.withTotal));
+    earlyTrends.sort((a, b) => (b.withRate - a.withRate) || (b.withTotal - a.withTotal));
+
+    const yearData = (state.entries[activeTopic.id] || {})[year] || {};
+    let noteCount = 0;
+    const coverSet = new Set();
+    Object.entries(yearData).forEach(([dk, e]) => {
+      if ((e.note && e.note.trim()) || (e.highlight && e.highlight.trim())) noteCount++;
+      if (e.coverUrl && e.coverUrl.trim()) coverSet.add(dk);
+    });
+    const prefix = `${activeTopic.id}|${year}|`;
+    PhotoVault.keys.forEach(k => { if (k.startsWith(prefix)) coverSet.add(k.slice(prefix.length)); });
+
+    const songCount = Object.keys(state.monthlySongs[year] || {}).length;
+    return {
+      correlations: correlations.slice(0, 2),
+      earlyTrend: earlyTrends[0] || null,
+      bestOverlapCount,
+      bestPairNames,
+      noteCount,
+      photoCount: coverSet.size,
+      songCount
+    };
+  }
+
+  // =========================================================
+  // SERVERLESS PARTNER SNAPSHOTS & COMPARISON
+  // =========================================================
+  function bytesToBase64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToBytes(str) {
+    let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function encodePartnerSnapshot(topic, year, displayName) {
+    const yearData = (state.entries[topic.id] || {})[year] || {};
+    const optIdx = {};
+    topic.options.forEach((o, i) => { optIdx[o.id] = i; });
+    const d = {};
+    Object.entries(yearData).forEach(([dk, entry]) => {
+      const idxs = (entry.colors || []).map(cid => optIdx[cid]).filter(i => i !== undefined);
+      if (idxs.length) d[dk] = idxs;
+    });
+    const payload = {
+      v: 1, n: (displayName || 'Partner').trim().slice(0, 24),
+      y: year, t: topic.name.slice(0, 28), m: !!topic.multi,
+      o: topic.options.map(o => [o.label.slice(0, 28), o.color]), d
+    };
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
+    if (typeof CompressionStream !== 'undefined') {
+      try {
+        const cs = new CompressionStream('deflate-raw');
+        const writer = cs.writable.getWriter();
+        writer.write(jsonBytes);
+        writer.close();
+        const buf = await new Response(cs.readable).arrayBuffer();
+        return 'YIPZ1_' + bytesToBase64Url(new Uint8Array(buf));
+      } catch (e) {}
+    }
+    return 'YIP1_' + bytesToBase64Url(jsonBytes);
+  }
+
+  async function decodePartnerSnapshot(rawInput) {
+    let token = String(rawInput || '').trim();
+    const hashMatch = token.match(/#share=([A-Za-z0-9_-]+)/);
+    if (hashMatch) token = hashMatch[1];
+
+    let jsonStr = '';
+    if (token.startsWith('YIPZ1_')) {
+      if (typeof DecompressionStream === 'undefined') throw new Error('Browser does not support decompression');
+      const bytes = base64UrlToBytes(token.slice(6));
+      const ds = new DecompressionStream('deflate-raw');
+      const writer = ds.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const buf = await new Response(ds.readable).arrayBuffer();
+      jsonStr = new TextDecoder().decode(buf);
+    } else if (token.startsWith('YIP1_')) {
+      jsonStr = new TextDecoder().decode(base64UrlToBytes(token.slice(5)));
+    } else {
+      throw new Error('Unrecognized snapshot format');
+    }
+
+    const p = JSON.parse(jsonStr);
+    if (!p || p.v !== 1 || !Array.isArray(p.o) || typeof p.d !== 'object') throw new Error('Invalid snapshot payload');
+    return {
+      id: 'partner_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      name: p.n || 'Partner', year: Number(p.y) || state.currentYear,
+      topicName: p.t || 'Mood', multi: !!p.m,
+      options: p.o.map(([label, color], i) => ({ id: 'po_' + i, label, color })),
+      days: p.d, savedAt: Date.now()
+    };
+  }
+
+  function getActivePartner() {
+    if (!activePartnerId) return null;
+    return state.partners.find(p => p.id === activePartnerId) || null;
+  }
+
+  function computePartnerMetrics(topic, year, partner) {
+    const myData = (state.entries[topic.id] || {})[year] || {};
+    const myOptIndex = {};
+    topic.options.forEach((o, i) => { myOptIndex[o.id] = i; });
+    const myMax = Math.max(topic.options.length - 1, 1);
+    const pMax = Math.max(partner.options.length - 1, 1);
+    let overlapDays = 0, matchSum = 0, sharedStreak = 0, run = 0;
+
+    for (let m = 0; m < 12; m++) {
+      for (let d = 1; d <= 31; d++) {
+        if (!isValidDate(year, m, d)) continue;
+        const dk = formatDateKey(m, d);
+        const myCols = ((myData[dk] && myData[dk].colors) || []).filter(cid => myOptIndex[cid] !== undefined);
+        const pIdxs = (partner.days && partner.days[dk]) || [];
+        if (myCols.length > 0 && pIdxs.length > 0) {
+          overlapDays++;
+          run++;
+          if (run > sharedStreak) sharedStreak = run;
+          if (!topic.multi && !partner.multi) {
+            matchSum += Math.max(0, 1 - Math.abs((myOptIndex[myCols[0]] / myMax) - (pIdxs[0] / pMax)));
+          } else {
+            matchSum += Math.max(0, 1 - Math.abs((myCols.length / Math.max(topic.options.length, 1)) - (pIdxs.length / Math.max(partner.options.length, 1))));
+          }
+        } else {
+          run = 0;
+        }
+      }
+    }
+    return { overlapDays, sharedStreak, vibeMatch: overlapDays > 0 ? Math.round((matchSum / overlapDays) * 100) : null };
+  }
+
+  // =========================================================
+  // RENDERING
+  // =========================================================
+  function render() {
+    const topic = getActiveTopic();
+    state.activeTopicId = topic.id;
+    const isMedia = isMediaTopic(topic);
+    if (!isMedia && viewMode === 'shelf') viewMode = 'grid';
+    const meta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+    const stats = computeStats(topic, state.currentYear);
+    const shelfItems = isMedia ? collectShelfItems(topic, state.currentYear) : [];
+
+    document.getElementById('year-display').textContent = state.currentYear;
+    document.getElementById('active-topic-label').textContent = topic.name;
+    document.getElementById('active-topic-mode').style.display = topic.multi ? 'inline-block' : 'none';
+    document.getElementById('grid-heading').textContent = `${state.currentYear} · ${topic.name}`;
+    document.getElementById('grid-sub-count').textContent = isMedia
+      ? `${shelfItems.length} ${shelfItems.length === 1 ? meta.nounSingle.toLowerCase() : meta.nounPlural.toLowerCase()}`
+      : `${pluralDays(stats.totalLoggedDays)} logged`;
+    document.getElementById('memories-btn-label').textContent = meta.btnLabel || 'Memories';
+
+    const shelfTabBtn = document.getElementById('view-shelf-btn');
+    shelfTabBtn.style.display = isMedia ? 'inline-block' : 'none';
+    document.getElementById('view-grid-btn').classList.toggle('active', viewMode === 'grid');
+    document.getElementById('view-month-btn').classList.toggle('active', viewMode === 'month');
+    document.getElementById('view-shelf-btn').classList.toggle('active', viewMode === 'shelf');
+    document.getElementById('view-grid-btn').setAttribute('aria-selected', String(viewMode === 'grid'));
+    document.getElementById('view-month-btn').setAttribute('aria-selected', String(viewMode === 'month'));
+    document.getElementById('view-shelf-btn').setAttribute('aria-selected', String(viewMode === 'shelf'));
+
+    const now = new Date();
+    const isCurrentYear = state.currentYear === now.getFullYear();
+    document.getElementById('jump-today-year').style.display = isCurrentYear ? 'none' : 'inline-flex';
+
+    const todayKey = formatDateKey(now.getMonth(), now.getDate());
+    const todayEntry = getEntry(topic.id, now.getFullYear(), todayKey);
+    const validTodayColors = (todayEntry.colors || []).filter(cid => topic.options.some(o => o.id === cid));
+    const todayDot = document.getElementById('today-cta-dot');
+    const todayLabel = document.getElementById('today-cta-label');
+    if (validTodayColors.length > 0) {
+      const opt = topic.options.find(o => o.id === validTodayColors[0]);
+      todayDot.style.background = opt ? getOptionColor(topic, opt) : 'currentColor';
+      todayDot.style.opacity = '1';
+      todayDot.style.boxShadow = '0 0 0 1.5px var(--accent-text)';
+      todayLabel.textContent = 'Today ✓';
+    } else {
+      todayDot.style.background = 'currentColor';
+      todayDot.style.opacity = '0.75';
+      todayDot.style.boxShadow = 'none';
+      todayLabel.textContent = 'Log Today';
+    }
+
+    const remBanner = document.getElementById('reminder-banner');
+    let remVisible = false;
+    if (state.prefs.reminderEnabled && !reminderDismissedSession && validTodayColors.length === 0) {
+      const [rh, rm] = (state.prefs.reminderTime || '21:00').split(':').map(Number);
+      if (now.getHours() * 60 + now.getMinutes() >= rh * 60 + rm) {
+        document.getElementById('reminder-banner-text').textContent =
+          `Evening check-in: log today's ${topic.name} pixel to keep your streak going.`;
+        remBanner.classList.add('show');
+        remVisible = true;
+      } else {
+        remBanner.classList.remove('show');
+      }
+    } else {
+      remBanner.classList.remove('show');
+    }
+
+    // Automatic Monthly Drop Recap Banner (shows when prior completed month has >= 8 logs & not dismissed)
+    const dropBanner = document.getElementById('monthly-drop-banner');
+    const recap = !remVisible ? getMonthlyRecapCandidate(topic, stats) : null;
+    if (recap) {
+      const hasSong = Boolean(getMonthlySong(recap.year, recap.monthIndex));
+      document.getElementById('monthly-drop-text').textContent = hasSong
+        ? `✨ Your ${FULL_MONTHS[recap.monthIndex]} ${recap.year} on Huelet is ready — watch your Poster & Timelapse!`
+        : `✨ ${FULL_MONTHS[recap.monthIndex]} ${recap.year} wrap-up ready (${pluralDays(recap.count)}) — crown your Song of the Month & view your Poster!`;
+      dropBanner.dataset.recapKey = recap.key;
+      dropBanner.dataset.recapMonth = String(recap.monthIndex);
+      dropBanner.classList.add('show');
+    } else {
+      dropBanner.classList.remove('show');
+    }
+
+    const partner = getActivePartner();
+    const pStrip = document.getElementById('partner-strip');
+    const pBtn = document.getElementById('partner-btn');
+    if (partner) {
+      const pm = computePartnerMetrics(topic, state.currentYear, partner);
+      pStrip.classList.add('show');
+      pBtn.classList.add('active');
+      document.getElementById('partner-strip-name').textContent = `You + ${partner.name}`;
+      document.getElementById('partner-strip-match').textContent =
+        pm.vibeMatch !== null
+          ? `${pm.vibeMatch}% match · ${pm.sharedStreak}d shared streak`
+          : `${pm.overlapDays} overlapping days`;
+    } else {
+      pStrip.classList.remove('show');
+      pBtn.classList.remove('active');
+    }
+
+    renderTopicsBar();
+    renderLegend(topic, stats);
+    const gridEl = document.getElementById('pixel-grid');
+    const monthEl = document.getElementById('month-view');
+    const shelfEl = document.getElementById('media-shelf');
+    const gridCardEl = gridEl.closest('.grid-card');
+    hideHoverCard();
+
+    if (isMedia && viewMode === 'shelf') {
+      gridEl.style.display = 'none';
+      monthEl.classList.remove('open');
+      shelfEl.classList.add('open');
+      if (gridCardEl) gridCardEl.classList.add('shelf-mode');
+      renderMediaShelf(topic, shelfItems);
+    } else if (viewMode === 'month') {
+      gridEl.style.display = 'none';
+      shelfEl.classList.remove('open');
+      monthEl.classList.add('open');
+      if (gridCardEl) gridCardEl.classList.remove('shelf-mode');
+      renderMonthView(topic);
+    } else {
+      gridEl.style.display = 'grid';
+      monthEl.classList.remove('open');
+      shelfEl.classList.remove('open');
+      if (gridCardEl) gridCardEl.classList.remove('shelf-mode');
+      renderGrid(topic, partner);
+    }
+    renderInsights(topic, stats, shelfItems);
+  }
+
+  function updateTopicsScrollArrows() {
+    const bar = document.getElementById('topics-bar');
+    if (!bar) return;
+    const wrap = bar.parentElement;
+    const leftBtn = document.getElementById('topics-scroll-left');
+    const rightBtn = document.getElementById('topics-scroll-right');
+    const canLeft = bar.scrollLeft > 2;
+    const canRight = (bar.scrollWidth - bar.clientWidth - bar.scrollLeft) > 2;
+    leftBtn.classList.toggle('visible', canLeft);
+    rightBtn.classList.toggle('visible', canRight);
+    wrap.classList.toggle('has-left', canLeft);
+    wrap.classList.toggle('has-right', canRight);
+  }
+
+  function renderTopicsBar() {
+    const bar = document.getElementById('topics-bar');
+    const prevScroll = bar.scrollLeft;
+    bar.innerHTML = '';
+    let activeBtn = null;
+    state.topics.forEach(t => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isAct = t.id === state.activeTopicId;
+      btn.className = 'topic-pill' + (isAct ? ' active' : '');
+      const firstColor = t.options[0] ? getOptionColor(t, t.options[0]) : '#e5b368';
+      btn.innerHTML = `<span class="dot-preview" style="background:${firstColor}"></span>${escapeHtml(t.name)}`;
+      btn.onclick = () => {
+        if (state.activeTopicId !== t.id) activePartnerId = null;
+        state.activeTopicId = t.id;
+        quickPaintOptionId = null;
+        shelfFilterOptId = 'all';
+        shelfSearchQuery = '';
+        const ss = document.getElementById('shelf-search');
+        if (ss) ss.value = '';
+        if (!isMediaTopic(t) && viewMode === 'shelf') viewMode = 'grid';
+        saveState();
+        render();
+      };
+      if (isAct) activeBtn = btn;
+      bar.appendChild(btn);
+    });
+    bar.scrollLeft = prevScroll;
+    if (activeBtn) {
+      activeBtn.scrollIntoView({ behavior: 'auto', inline: 'nearest', block: 'nearest' });
+    }
+    requestAnimationFrame(updateTopicsScrollArrows);
+  }
+
+  document.getElementById('add-topic-btn').onclick = () => openTopicModal(null);
+  document.getElementById('topics-scroll-left').onclick = () => {
+    document.getElementById('topics-bar').scrollBy({ left: -180, behavior: 'smooth' });
+  };
+  document.getElementById('topics-scroll-right').onclick = () => {
+    document.getElementById('topics-bar').scrollBy({ left: 180, behavior: 'smooth' });
+  };
+  document.getElementById('topics-bar').addEventListener('scroll', updateTopicsScrollArrows, { passive: true });
+  document.getElementById('topics-bar').addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      const bar = document.getElementById('topics-bar');
+      if (bar.scrollWidth > bar.clientWidth) {
+        bar.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }
+  }, { passive: false });
+  const scheduleTopicsArrowsCheck = () => {
+    requestAnimationFrame(() => {
+      updateTopicsScrollArrows();
+      setTimeout(updateTopicsScrollArrows, 80);
+    });
+  };
+  window.addEventListener('resize', scheduleTopicsArrowsCheck, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') {
+    const topicsBarEl = document.getElementById('topics-bar');
+    const topicsRo = new ResizeObserver(scheduleTopicsArrowsCheck);
+    topicsRo.observe(topicsBarEl);
+    if (topicsBarEl.parentElement) topicsRo.observe(topicsBarEl.parentElement);
+  }
+
+  function renderLegend(topic, stats) {
+    const container = document.getElementById('legend-items');
+    const card = document.getElementById('legend-card');
+    const inShelf = isMediaTopic(topic) && viewMode === 'shelf';
+    if (inShelf) quickPaintOptionId = null;
+    container.innerHTML = '';
+
+    topic.options.forEach(opt => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      const isSelected = inShelf ? (shelfFilterOptId === opt.id) : (quickPaintOptionId === opt.id);
+      chip.className = 'legend-chip' + (isSelected ? ' paint-selected' : '');
+      const count = stats ? (stats.counts[opt.id] || 0) : 0;
+      chip.innerHTML = `
+        <span class="legend-chip-left">
+          <span class="legend-swatch" style="background:${getOptionColor(topic, opt)}"></span>
+          <span class="legend-chip-label">${escapeHtml(opt.label)}</span>
+        </span>
+        <span class="legend-chip-count">${count}</span>
+      `;
+      chip.onclick = () => {
+        if (inShelf) {
+          shelfFilterOptId = (shelfFilterOptId === opt.id) ? 'all' : opt.id;
+          render();
+        } else {
+          quickPaintOptionId = (quickPaintOptionId === opt.id) ? null : opt.id;
+          renderLegend(topic, stats);
+        }
+      };
+      container.appendChild(chip);
+    });
+
+    const paintBar = document.getElementById('paint-bar');
+    const hint = document.getElementById('mode-hint');
+    const clearPaint = document.getElementById('clear-paint-btn');
+
+    if (inShelf) {
+      card.classList.remove('painting');
+      paintBar.classList.toggle('active', shelfFilterOptId !== 'all');
+      if (shelfFilterOptId !== 'all') {
+        const opt = topic.options.find(o => o.id === shelfFilterOptId);
+        hint.innerHTML = `<span class="legend-swatch" style="background:${opt ? getOptionColor(topic, opt) : 'var(--accent)'}"></span><span><strong>Filtered:</strong> ${escapeHtml(opt ? opt.label : '')}</span>`;
+        clearPaint.style.display = 'inline-block';
+      } else {
+        hint.textContent = 'Tap a rating above to filter your Shelf';
+        clearPaint.style.display = 'none';
+      }
+    } else if (quickPaintOptionId) {
+      const opt = topic.options.find(o => o.id === quickPaintOptionId);
+      card.classList.add('painting');
+      paintBar.classList.add('active');
+      hint.innerHTML = `<span class="legend-swatch" style="background:${opt ? getOptionColor(topic, opt) : 'var(--accent)'}"></span><span><strong>Painting:</strong> ${escapeHtml(opt ? opt.label : '')}</span>`;
+      clearPaint.style.display = 'inline-block';
+    } else {
+      card.classList.remove('painting');
+      paintBar.classList.remove('active');
+      hint.textContent = 'Tap a day to log • Tap a color to Quick-Paint';
+      clearPaint.style.display = 'none';
+    }
+  }
+
+  function renderGrid(topic, partner) {
+    const grid = document.getElementById('pixel-grid');
+    grid.innerHTML = '';
+
+    const today = new Date();
+    const todayYear = today.getFullYear();
+    const todayMonth = today.getMonth();
+    const todayKey = formatDateKey(todayMonth, today.getDate());
+    const isCircleStyle = state.prefs.pixelStyle === 'circle';
+    const canHover = window.matchMedia('(hover: hover)').matches;
+
+    const corner = document.createElement('div');
+    grid.appendChild(corner);
+
+    for (let m = 0; m < 12; m++) {
+      const mh = document.createElement('div');
+      mh.className = 'month-head' + (state.currentYear === todayYear && m === todayMonth ? ' current-month' : '');
+      mh.innerHTML = `<span class="month-short">${MONTHS_SHORT[m]}</span><span class="month-full">${MONTHS_ABBR[m]}</span>`;
+      grid.appendChild(mh);
+    }
+
+    const optionMap = {};
+    const labelMap = {};
+    topic.options.forEach(o => { optionMap[o.id] = getOptionColor(topic, o); labelMap[o.id] = o.label; });
+
+    const frag = document.createDocumentFragment();
+
+    for (let day = 1; day <= 31; day++) {
+      const dayEl = document.createElement('div');
+      dayEl.className = 'day-label' + (day === 1 || day % 5 === 0 || day === 31 ? ' milestone' : '');
+      dayEl.textContent = day;
+      frag.appendChild(dayEl);
+
+      for (let m = 0; m < 12; m++) {
+        const cell = document.createElement('div');
+        if (!isValidDate(state.currentYear, m, day)) {
+          cell.className = 'cell invalid';
+          if (isCircleStyle) {
+            const dot = document.createElement('span');
+            dot.className = 'circle-dot';
+            cell.appendChild(dot);
+          }
+          frag.appendChild(cell);
+          continue;
+        }
+
+        const dateKey = formatDateKey(m, day);
+        const entry = getEntry(topic.id, state.currentYear, dateKey);
+        const validColors = (entry.colors || []).filter(cid => optionMap[cid]);
+        const hasPhoto = PhotoVault.keys.has(photoKey(topic.id, state.currentYear, dateKey)) || Boolean(entry.coverUrl);
+
+        cell.className = 'cell';
+        cell.setAttribute('role', 'gridcell');
+        if (state.currentYear === todayYear && dateKey === todayKey) cell.classList.add('today');
+        if ((entry.note && entry.note.trim()) || (entry.highlight && entry.highlight.trim()) || hasPhoto) cell.classList.add('has-note');
+        if (lastPoppedKey === dateKey) {
+          cell.classList.add('pop');
+          const pCol = lastPoppedColor || (validColors.length ? optionMap[validColors[0]] : '');
+          if (pCol) cell.style.setProperty('--pop-color', pCol);
+        }
+
+        const tooltipParts = [`${MONTHS_ABBR[m]} ${day}, ${state.currentYear}`];
+        if (validColors.length) tooltipParts.push(validColors.map(id => labelMap[id]).join(', '));
+        if (entry.highlight && entry.highlight.trim()) {
+          tooltipParts.push(`★ ${entry.highlight.trim()}${entry.creator ? ' — ' + entry.creator.trim() : ''}`);
+        }
+        if (entry.note && entry.note.trim()) tooltipParts.push(`"${entry.note.trim().slice(0, 80)}"`);
+        if (hasPhoto) tooltipParts.push('[Cover / Photo]');
+
+        if (partner) {
+          const pIdxs = (partner.days && partner.days[dateKey]) || [];
+          const pOpt = pIdxs.length ? partner.options[pIdxs[0]] : null;
+          if (pOpt) tooltipParts.push(`${partner.name}: ${pOpt.label}`);
+
+          const split = document.createElement('div');
+          split.className = 'split-cell';
+          const left = document.createElement('span');
+          left.className = 'split-half';
+          if (validColors.length) left.style.background = optionMap[validColors[0]];
+          const right = document.createElement('span');
+          right.className = 'split-half';
+          if (pOpt) right.style.background = pOpt.color;
+          split.appendChild(left);
+          split.appendChild(right);
+          cell.appendChild(split);
+          if (validColors.length || pOpt) cell.classList.add('filled');
+        } else if (isCircleStyle) {
+          if (validColors.length === 1) {
+            cell.classList.add('filled');
+            const dot = document.createElement('span');
+            dot.className = 'circle-dot';
+            dot.style.background = optionMap[validColors[0]];
+            cell.appendChild(dot);
+          } else if (validColors.length > 1) {
+            cell.classList.add('filled');
+            const dotsWrap = document.createElement('div');
+            dotsWrap.className = 'dots-container';
+            dotsWrap.dataset.count = String(Math.min(validColors.length, 9));
+            validColors.forEach(cid => {
+              const dot = document.createElement('span');
+              dot.className = 'mini-dot';
+              dot.style.background = optionMap[cid];
+              dotsWrap.appendChild(dot);
+            });
+            cell.appendChild(dotsWrap);
+          } else {
+            const dot = document.createElement('span');
+            dot.className = 'circle-dot';
+            cell.appendChild(dot);
+          }
+        } else {
+          if (validColors.length === 1) {
+            cell.classList.add('filled');
+            cell.style.background = optionMap[validColors[0]];
+          } else if (validColors.length > 1) {
+            const dotsWrap = document.createElement('div');
+            dotsWrap.className = 'dots-container';
+            dotsWrap.dataset.count = String(Math.min(validColors.length, 9));
+            validColors.forEach(cid => {
+              const dot = document.createElement('span');
+              dot.className = 'mini-dot';
+              dot.style.background = optionMap[cid];
+              dotsWrap.appendChild(dot);
+            });
+            cell.appendChild(dotsWrap);
+          }
+        }
+
+        cell.title = tooltipParts.join(' · ');
+        cell.onclick = () => { hideHoverCard(); handleCellTap(m, day, dateKey); };
+
+        // Live floating cover/title popover on pointer hover (desktop / Fold pointer)
+        if ((validColors.length || hasPhoto || (entry.highlight && entry.highlight.trim())) && canHover) {
+          cell.onmouseenter = () => showHoverCard(cell, topic, m, day, dateKey, entry, validColors);
+          cell.onmouseleave = () => hideHoverCard();
+        }
+        frag.appendChild(cell);
+      }
+    }
+
+    grid.appendChild(frag);
+    lastPoppedKey = null;
+    lastPoppedColor = '';
+  }
+
+  // =========================================================
+  // FOCUSED MONTH CALENDAR VIEW (Year | Month | Shelf)
+  // =========================================================
+  let monthRenderSeq = 0;
+
+  async function renderMonthView(topic) {
+    const seq = ++monthRenderSeq;
+    const year = state.currentYear;
+    const m = focusedMonth;
+    const grid = document.getElementById('mcal-grid');
+    document.getElementById('mcal-title').textContent = `${FULL_MONTHS[m]} ${year}`;
+
+    const today = new Date();
+    const isTodayYear = year === today.getFullYear();
+    const todayKey = formatDateKey(today.getMonth(), today.getDate());
+    const optMap = {};
+    topic.options.forEach(o => { optMap[o.id] = o; });
+
+    const firstDow = new Date(year, m, 1).getDay();
+    const totalDays = new Date(year, m + 1, 0).getDate();
+
+    // Fetch all covers for the month in parallel so rapid month navigation never races or flickers
+    const dayRecords = [];
+    for (let d = 1; d <= totalDays; d++) {
+      const dateKey = formatDateKey(m, d);
+      const entry = getEntry(topic.id, year, dateKey);
+      const pKey = photoKey(topic.id, year, dateKey);
+      dayRecords.push({ d, dateKey, entry, pKey, hasVault: PhotoVault.keys.has(pKey) });
+    }
+    const covers = await Promise.all(
+      dayRecords.map(rec => (rec.hasVault ? PhotoVault.get(rec.pKey) : Promise.resolve(rec.entry.coverUrl || '')))
+    );
+    if (seq !== monthRenderSeq) return;
+
+    const noteBadgeHtml = `<span class="mcal-note-badge" title="Saved note" aria-label="Has note"><svg class="mcal-note-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2" width="11" height="12" rx="2"/><line x1="5.5" y1="6" x2="10.5" y2="6"/><line x1="5.5" y1="9" x2="9" y2="9"/></svg></span>`;
+
+    let loggedInMonth = 0;
+    const frag = document.createDocumentFragment();
+
+    for (let i = 0; i < firstDow; i++) {
+      const pad = document.createElement('div');
+      pad.className = 'mcal-pad';
+      frag.appendChild(pad);
+    }
+
+    dayRecords.forEach((rec, idx) => {
+      const { d, dateKey, entry } = rec;
+      const validIds = (entry.colors || []).filter(cid => optMap[cid]);
+      if (validIds.length > 0) loggedInMonth++;
+
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'mcal-day';
+      if (isTodayYear && dateKey === todayKey) tile.classList.add('today');
+      if (lastPoppedKey === dateKey) {
+        tile.classList.add('pop');
+        const pCol = lastPoppedColor || (validIds.length ? getOptionColor(topic, optMap[validIds[0]]) : '');
+        if (pCol) tile.style.setProperty('--pop-color', pCol);
+      }
+
+      const coverSrc = covers[idx] || '';
+
+      let fgColor = 'var(--text)';
+      if (validIds.length === 1) {
+        const bgHex = getOptionColor(topic, optMap[validIds[0]]);
+        tile.classList.add('filled');
+        tile.style.background = bgHex;
+        fgColor = coverSrc ? '#ffffff' : contrastTextColor(bgHex);
+      } else if (coverSrc) {
+        fgColor = '#ffffff';
+      }
+      tile.style.color = fgColor;
+
+      if (coverSrc) {
+        tile.classList.add('has-cover');
+        const bgImg = document.createElement('img');
+        bgImg.className = 'mcal-cover-bg';
+        bgImg.src = coverSrc;
+        bgImg.alt = '';
+        tile.appendChild(bgImg);
+      }
+
+      const rawNote = (entry.note || '').trim();
+      const hasNote = Boolean(rawNote);
+
+      const topRow = document.createElement('div');
+      topRow.className = 'mcal-day-top';
+      const rating = validIds.length ? getOptionRating(topic, validIds[0]) : null;
+      const badges = `${rating ? `<span style="font-size:0.62rem;font-weight:800;">★${rating}</span>` : ''}${hasNote ? noteBadgeHtml : ''}`;
+      topRow.innerHTML = `<span class="mcal-num">${d}</span>${badges ? `<span class="mcal-top-badges">${badges}</span>` : ''}`;
+      tile.appendChild(topRow);
+
+      if (validIds.length > 1) {
+        const dots = document.createElement('div');
+        dots.className = 'mcal-dots';
+        validIds.forEach(cid => {
+          const dot = document.createElement('span');
+          dot.style.background = getOptionColor(topic, optMap[cid]);
+          dots.appendChild(dot);
+        });
+        tile.appendChild(dots);
+      } else if (entry.highlight && entry.highlight.trim()) {
+        const snip = document.createElement('div');
+        snip.className = 'mcal-snippet';
+        snip.textContent = entry.highlight.trim();
+        tile.appendChild(snip);
+      } else if (hasNote) {
+        const snip = document.createElement('div');
+        snip.className = 'mcal-snippet is-note';
+        snip.textContent = rawNote;
+        tile.appendChild(snip);
+      }
+
+      tile.onclick = () => handleCellTap(m, d, dateKey);
+      frag.appendChild(tile);
+    });
+
+    grid.innerHTML = '';
+    grid.appendChild(frag);
+    document.getElementById('mcal-count').textContent = `${pluralDays(loggedInMonth)} logged`;
+    lastPoppedKey = null;
+    lastPoppedColor = '';
+  }
+
+  function stepFocusedMonth(delta) {
+    focusedMonth += delta;
+    if (focusedMonth < 0) { focusedMonth = 11; state.currentYear--; saveState(); }
+    else if (focusedMonth > 11) { focusedMonth = 0; state.currentYear++; saveState(); }
+    render();
+  }
+
+  document.getElementById('mcal-prev').onclick = () => stepFocusedMonth(-1);
+  document.getElementById('mcal-next').onclick = () => stepFocusedMonth(1);
+  document.getElementById('mcal-this-month').onclick = () => {
+    const now = new Date();
+    state.currentYear = now.getFullYear();
+    focusedMonth = now.getMonth();
+    saveState();
+    render();
+  };
+
+  // Touch swipe left/right on Month View
+  let mcalTouchX = null;
+  document.getElementById('month-view').addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) mcalTouchX = e.touches[0].clientX;
+  }, { passive: true });
+  document.getElementById('month-view').addEventListener('touchend', (e) => {
+    if (mcalTouchX === null || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - mcalTouchX;
+    mcalTouchX = null;
+    if (Math.abs(dx) > 55) stepFocusedMonth(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
+  // =========================================================
+  // MEDIA SHELF (Poster / Cover Wall) & FLOATING HOVER CARD
+  // =========================================================
+  let shelfRenderSeq = 0;
+
+  async function renderMediaShelf(topic, items) {
+    const seq = ++shelfRenderSeq;
+    const meta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+    const filtersEl = document.getElementById('shelf-filters');
+    const gridEl = document.getElementById('shelf-grid');
+    const countEl = document.getElementById('shelf-count-label');
+
+    // Rating filter pills
+    filtersEl.innerHTML = '';
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = 'shelf-filter-btn' + (shelfFilterOptId === 'all' ? ' active' : '');
+    allBtn.textContent = `All (${items.length})`;
+    allBtn.onclick = () => { shelfFilterOptId = 'all'; renderMediaShelf(topic, items); };
+    filtersEl.appendChild(allBtn);
+
+    topic.options.forEach(opt => {
+      const n = items.filter(it => it.optId === opt.id).length;
+      if (n === 0 && shelfFilterOptId !== opt.id) return;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'shelf-filter-btn' + (shelfFilterOptId === opt.id ? ' active' : '');
+      const shortLbl = opt.label.split('·')[0].trim();
+      b.innerHTML = `<span class="legend-swatch" style="background:${getOptionColor(topic, opt)};width:8px;height:8px;"></span>${escapeHtml(shortLbl)} (${n})`;
+      b.onclick = () => { shelfFilterOptId = opt.id; renderMediaShelf(topic, items); };
+      filtersEl.appendChild(b);
+    });
+
+    const filtered = items
+      .filter(it => shelfFilterOptId === 'all' || it.optId === shelfFilterOptId)
+      .filter(it => {
+        if (!shelfSearchQuery) return true;
+        const hay = `${it.title} ${it.creator} ${it.note}`.toLowerCase();
+        return hay.includes(shelfSearchQuery);
+      })
+      .sort((a, b) => {
+        if (shelfSortBy === 'rating') return ((b.rating || 0) - (a.rating || 0)) || b.latestDateKey.localeCompare(a.latestDateKey);
+        if (shelfSortBy === 'az') return a.title.localeCompare(b.title);
+        return b.latestDateKey.localeCompare(a.latestDateKey);
+      });
+    countEl.textContent = `${filtered.length} shown`;
+
+    // Currently Reading / Playing 1-Tap Repeat Pin (for Books & Video Games)
+    const pinEl = document.getElementById('continue-pin');
+    const now = new Date();
+    const todayKey = formatDateKey(now.getMonth(), now.getDate());
+    const recentItem = (topic.mediaType === 'book' || topic.mediaType === 'game') && items.length > 0 ? items[0] : null;
+    const alreadyLoggedToday = recentItem && state.currentYear === now.getFullYear() && recentItem.latestDateKey === todayKey;
+    if (recentItem && recentItem.hasExplicitTitle && !alreadyLoggedToday) {
+      pinEl.classList.add('show');
+      document.getElementById('continue-pin-kicker').textContent =
+        topic.mediaType === 'book'
+          ? `Currently Reading${recentItem.daysCount > 1 ? ` · ${recentItem.daysCount}d` : ''}`
+          : `Currently Playing${recentItem.daysCount > 1 ? ` · ${recentItem.daysCount}d` : ''}`;
+      document.getElementById('continue-pin-title').textContent = recentItem.title;
+      const pinThumb = document.getElementById('continue-pin-thumb');
+      const pinCover = recentItem.photoKey ? await PhotoVault.get(recentItem.photoKey) : (recentItem.coverUrl || '');
+      if (seq !== shelfRenderSeq) return;
+      if (pinCover) { pinThumb.src = pinCover; pinThumb.style.display = 'block'; }
+      else { pinThumb.style.display = 'none'; }
+
+      document.getElementById('continue-pin-btn').onclick = async () => {
+        const y = now.getFullYear();
+        state.currentYear = y;
+        const tKey = formatDateKey(now.getMonth(), now.getDate());
+        setEntry(topic.id, y, tKey, {
+          colors: recentItem.optId ? [recentItem.optId] : [],
+          highlight: recentItem.title,
+          creator: recentItem.creator || '',
+          note: '',
+          coverUrl: recentItem.coverUrl || ''
+        });
+        if (recentItem.photoKey && PhotoVault.keys.has(recentItem.photoKey)) {
+          const dataUrl = await PhotoVault.get(recentItem.photoKey);
+          if (dataUrl) await PhotoVault.put(photoKey(topic.id, y, tKey), dataUrl);
+        }
+        lastPoppedKey = tKey;
+        lastPoppedColor = recentItem.opt ? getOptionColor(topic, recentItem.opt) : '';
+        render();
+        showToast(`Logged "${recentItem.title}" for Today!`);
+      };
+    } else {
+      pinEl.classList.remove('show');
+    }
+
+    if (!filtered.length) {
+      gridEl.innerHTML = '';
+      gridEl.style.display = 'block';
+      gridEl.innerHTML = `<div class="empty-state">No ${meta.nounPlural.toLowerCase()} logged here yet.<br/>Switch to <strong>Year</strong> or tap <strong>Log Today</strong> to add your first cover &amp; rating!</div>`;
+      return;
+    }
+
+    const covers = await Promise.all(
+      filtered.map(item => (item.photoKey ? PhotoVault.get(item.photoKey) : Promise.resolve(item.coverUrl || '')))
+    );
+    if (seq !== shelfRenderSeq) return;
+
+    gridEl.innerHTML = '';
+    gridEl.style.display = 'grid';
+    const frag = document.createDocumentFragment();
+
+    filtered.forEach((item, idx) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'shelf-card' + (meta.portrait ? '' : ' square-cover');
+
+      const coverSrc = covers[idx] || '';
+      const badgeBg = item.opt ? getOptionColor(topic, item.opt) : '';
+      const ratingBadge = item.opt
+        ? `<span class="shelf-rating-badge" style="background:${badgeBg};color:${contrastTextColor(badgeBg)};">${item.rating ? `★ ${item.rating}/5` : escapeHtml(item.opt.label.slice(0, 8))}</span>`
+        : '';
+      const daysBadge = item.daysCount > 1
+        ? `<span class="shelf-days-badge">${item.daysCount}d</span>`
+        : '';
+
+      const coverHtml = coverSrc
+        ? `<img src="${escapeHtml(coverSrc)}" alt="${escapeHtml(item.title)}" loading="lazy" />`
+        : `<div class="shelf-cover-placeholder">${escapeHtml(item.title)}</div>`;
+
+      const dateSpan = formatDateSpan(item.firstDateKey, item.latestDateKey);
+      const subText = item.creator ? `${item.creator} · ${dateSpan}` : dateSpan;
+
+      card.innerHTML = `
+        <div class="shelf-cover-wrap">
+          ${coverHtml}
+          ${ratingBadge}
+          ${daysBadge}
+        </div>
+        <div class="shelf-meta">
+          <div class="shelf-title">${escapeHtml(item.title)}</div>
+          <div class="shelf-sub">${escapeHtml(subText)}</div>
+        </div>
+      `;
+
+      card.onclick = () => {
+        const { monthIndex, day } = parseDateKey(item.latestDateKey);
+        openDayModal(state.currentYear, monthIndex, day);
+      };
+      frag.appendChild(card);
+    });
+    gridEl.appendChild(frag);
+  }
+
+  document.getElementById('view-grid-btn').onclick = () => { viewMode = 'grid'; render(); };
+  document.getElementById('view-month-btn').onclick = () => {
+    viewMode = 'month';
+    const now = new Date();
+    if (state.currentYear !== now.getFullYear()) {
+      const topic = getActiveTopic();
+      const stats = computeStats(topic, state.currentYear);
+      if (stats.monthlyCounts[focusedMonth] === 0) {
+        const firstActive = stats.monthlyCounts.findIndex(c => c > 0);
+        focusedMonth = firstActive !== -1 ? firstActive : 0;
+      }
+    }
+    render();
+  };
+  document.getElementById('view-shelf-btn').onclick = () => { viewMode = 'shelf'; render(); };
+  document.getElementById('shelf-sort').onchange = (e) => { shelfSortBy = e.target.value; render(); };
+  document.getElementById('shelf-search').oninput = (e) => { shelfSearchQuery = (e.target.value || '').trim().toLowerCase(); render(); };
+
+  function hideHoverCard() {
+    hoverToken++;
+    document.getElementById('grid-hover-card').classList.remove('show');
+  }
+
+  async function showHoverCard(cell, topic, monthIndex, day, dateKey, entry, validColors) {
+    const token = ++hoverToken;
+    const card = document.getElementById('grid-hover-card');
+    const meta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+    const pKey = photoKey(topic.id, state.currentYear, dateKey);
+    const hasVault = PhotoVault.keys.has(pKey);
+    const coverSrc = hasVault ? await PhotoVault.get(pKey) : (entry.coverUrl || '');
+    if (token !== hoverToken) return;
+
+    const primaryOpt = validColors.length ? topic.options.find(o => o.id === validColors[0]) : null;
+    const rating = primaryOpt ? getOptionRating(topic, primaryOpt.id) : null;
+    const dateText = `${MONTHS_ABBR[monthIndex]} ${day}, ${state.currentYear}`;
+
+    const hoverBadgeBg = primaryOpt ? getOptionColor(topic, primaryOpt) : '';
+    const badgeHtml = primaryOpt
+      ? `<span class="star-pill" style="background:${hoverBadgeBg};color:${contrastTextColor(hoverBadgeBg)};padding:1px 6px;font-size:0.62rem;">${rating ? `★ ${rating}/5` : escapeHtml(primaryOpt.label.split(/[\/·]/)[0].trim())}</span>`
+      : '';
+
+    const titleText = (entry.highlight && entry.highlight.trim())
+      ? entry.highlight.trim()
+      : (primaryOpt ? primaryOpt.label : dateText);
+    const subParts = [];
+    if (entry.creator && entry.creator.trim()) subParts.push(entry.creator.trim());
+    if (entry.note && entry.note.trim()) subParts.push(entry.note.trim());
+
+    card.innerHTML = `
+      ${coverSrc ? `<img class="hover-card-img${meta.portrait ? '' : ' square'}" src="${escapeHtml(coverSrc)}" alt="" />` : ''}
+      <div class="hover-card-body">
+        <div class="hover-card-date"><span>${escapeHtml(dateText)}</span>${badgeHtml}</div>
+        <div class="hover-card-title">${escapeHtml(titleText)}</div>
+        ${subParts.length ? `<div class="hover-card-sub">${escapeHtml(subParts.join(' · '))}</div>` : ''}
+      </div>
+    `;
+
+    card.classList.add('show');
+    const r = cell.getBoundingClientRect();
+    const cw = card.offsetWidth || 220;
+    const ch = card.offsetHeight || 72;
+    let left = r.left + r.width / 2 - cw / 2;
+    left = Math.max(10, Math.min(window.innerWidth - cw - 10, left));
+    let top = r.top - ch - 10;
+    if (top < 10) top = r.bottom + 10;
+    card.style.left = `${left}px`;
+    card.style.top = `${top}px`;
+  }
+
+  window.addEventListener('scroll', hideHoverCard, { passive: true });
+
+  function renderInsights(topic, stats, shelfItems = []) {
+    const overviewPane = document.getElementById('insights-overview-pane');
+    const patternsPane = document.getElementById('insights-patterns-pane');
+    document.getElementById('tab-overview').classList.toggle('active', insightsTab === 'overview');
+    document.getElementById('tab-patterns').classList.toggle('active', insightsTab === 'patterns');
+    document.getElementById('tab-overview').setAttribute('aria-selected', String(insightsTab === 'overview'));
+    document.getElementById('tab-patterns').setAttribute('aria-selected', String(insightsTab === 'patterns'));
+
+    const isMedia = isMediaTopic(topic);
+    const meta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+    const pct = Math.round((stats.totalLoggedDays / stats.totalPossibleDays) * 100);
+    document.getElementById('insights-kicker').textContent = isMedia
+      ? `${topic.name} Stats`
+      : `Insights · ${pct}%`;
+
+    if (insightsTab === 'overview') {
+      overviewPane.style.display = 'block';
+      patternsPane.style.display = 'none';
+
+      if (isMedia) {
+        const rated = shelfItems.filter(it => it.rating !== null);
+        const avg = rated.length ? (rated.reduce((s, it) => s + it.rating, 0) / rated.length).toFixed(1) : '—';
+        const fives = rated.filter(it => it.rating >= 5).length;
+        const thirdVal = topic.mediaType === 'book' ? `${stats.bestStreak}d` : String(fives);
+        const thirdLbl = topic.mediaType === 'book' ? 'Read streak' : '5/5 Favorites';
+        document.getElementById('kpi-grid').innerHTML = `
+          <div class="kpi-box">
+            <span class="kpi-val">${shelfItems.length}</span>
+            <span class="kpi-label">${shelfItems.length === 1 ? meta.nounSingle : meta.nounPlural}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-val">${avg === '—' ? '—' : `${avg}★`}</span>
+            <span class="kpi-label">Avg rating</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-val">${thirdVal}</span>
+            <span class="kpi-label">${thirdLbl}</span>
+          </div>
+        `;
+      } else {
+        document.getElementById('kpi-grid').innerHTML = `
+          <div class="kpi-box">
+            <span class="kpi-val">${stats.totalLoggedDays}</span>
+            <span class="kpi-label">${stats.totalLoggedDays === 1 ? 'Day logged' : 'Days logged'}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-val">${stats.currentStreak}d</span>
+            <span class="kpi-label">Streak</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-val">${stats.bestStreak}d</span>
+            <span class="kpi-label">Best streak</span>
+          </div>
+        `;
+      }
+
+      const breakdown = document.getElementById('breakdown-list');
+      breakdown.innerHTML = '';
+      const totalSelections = topic.multi
+        ? Object.values(stats.counts).reduce((a, b) => a + b, 0)
+        : stats.totalLoggedDays;
+
+      topic.options.forEach(opt => {
+        const count = stats.counts[opt.id] || 0;
+        const share = totalSelections > 0 ? Math.round((count / totalSelections) * 100) : 0;
+        const row = document.createElement('div');
+        row.className = 'breakdown-row';
+        row.innerHTML = `
+          <div class="breakdown-top">
+            <span class="breakdown-name">
+              <span class="legend-swatch" style="background:${getOptionColor(topic, opt)}"></span>
+              <span>${escapeHtml(opt.label)}</span>
+            </span>
+            <span class="breakdown-num"><strong>${count}</strong> · ${share}%</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${share}%; background:${getOptionColor(topic, opt)};"></div></div>
+        `;
+        breakdown.appendChild(row);
+      });
+
+      const monthlyBars = document.getElementById('monthly-bars');
+      monthlyBars.innerHTML = '';
+      let maxMonthCount = 0, maxMonthIdx = -1;
+      stats.monthlyCounts.forEach((c, i) => { if (c > maxMonthCount) { maxMonthCount = c; maxMonthIdx = i; } });
+      document.getElementById('best-month-label').textContent =
+        maxMonthCount > 0 ? `Top: ${MONTHS_ABBR[maxMonthIdx]} (${maxMonthCount})` : 'No logs yet';
+
+      const maxScale = Math.max(maxMonthCount, 1);
+      stats.monthlyCounts.forEach((c, m) => {
+        const hPct = c > 0 ? Math.max(12, Math.round((c / maxScale) * 100)) : 0;
+        const col = document.createElement('div');
+        col.className = 'm-col';
+        col.title = `${FULL_MONTHS[m]}: ${pluralDays(c)} logged`;
+        col.innerHTML = `<div class="m-bar-wrap"><div class="m-bar" style="height:${hPct}%;"></div></div><span class="m-lbl">${MONTHS_SHORT[m]}</span>`;
+        monthlyBars.appendChild(col);
+      });
+    } else {
+      overviewPane.style.display = 'none';
+      patternsPane.style.display = 'block';
+      renderPatternsPane(topic, stats);
+    }
+  }
+
+  function getMonthlyRecapCandidate(topic, stats) {
+    const year = state.currentYear;
+    const now = new Date();
+    let targetMonth = -1;
+    if (year === now.getFullYear()) {
+      // During the first 10 days of a new month, highlight the just-completed previous month
+      if (now.getDate() <= 10 && now.getMonth() > 0 && stats.monthlyCounts[now.getMonth() - 1] >= 8) {
+        targetMonth = now.getMonth() - 1;
+      }
+    } else {
+      // When viewing another year (e.g. a filled 2027 year), surface its latest completed month with >= 10 logs
+      for (let m = 11; m >= 0; m--) {
+        if (stats.monthlyCounts[m] >= 10) { targetMonth = m; break; }
+      }
+    }
+    if (targetMonth < 0) return null;
+    const key = `${topic.id}|${year}-${String(targetMonth + 1).padStart(2, '0')}`;
+    if (state.prefs.dismissedRecapKey === key) return null;
+    return { year, monthIndex: targetMonth, count: stats.monthlyCounts[targetMonth], key };
+  }
+
+  document.getElementById('monthly-drop-open').onclick = () => {
+    const dropBanner = document.getElementById('monthly-drop-banner');
+    const mIdx = Number(dropBanner.dataset.recapMonth || 0);
+    openPosterStudio({ scope: 'month', monthIndex: mIdx });
+  };
+  document.getElementById('monthly-drop-dismiss').onclick = () => {
+    const dropBanner = document.getElementById('monthly-drop-banner');
+    if (dropBanner.dataset.recapKey) {
+      state.prefs.dismissedRecapKey = dropBanner.dataset.recapKey;
+      saveState();
+    }
+    dropBanner.classList.remove('show');
+  };
+
+  function findFlashbackMemory() {
+    const now = new Date();
+    const todayMmDd = formatDateKey(now.getMonth(), now.getDate());
+    const lastMonthDt = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
+    const lastMonthMmDd = formatDateKey(lastMonthDt.getMonth(), lastMonthDt.getDate());
+    const candidates = [];
+
+    state.topics.forEach(t => {
+      const byYear = state.entries[t.id] || {};
+      Object.entries(byYear).forEach(([yStr, byDay]) => {
+        const yNum = Number(yStr);
+        if (!Number.isFinite(yNum)) return;
+        Object.entries(byDay || {}).forEach(([dk, e]) => {
+          const hasNote = Boolean(e.note && e.note.trim());
+          const hasTitle = Boolean(e.highlight && e.highlight.trim());
+          const pKey = photoKey(t.id, yNum, dk);
+          const hasPhoto = PhotoVault.keys.has(pKey) || Boolean(e.coverUrl);
+          if (!hasNote && !hasTitle && !hasPhoto) return;
+
+          const { monthIndex, day } = parseDateKey(dk);
+          let priority = 0;
+          let kicker = '';
+          if (dk === todayMmDd && yNum < now.getFullYear()) {
+            const diffY = now.getFullYear() - yNum;
+            priority = 100 + (hasNote ? 10 : 0) + (hasPhoto ? 10 : 0);
+            kicker = `✦ On This Day · ${diffY} ${diffY === 1 ? 'Year' : 'Years'} Ago`;
+          } else if (dk === lastMonthMmDd && yNum === lastMonthDt.getFullYear()) {
+            priority = 80 + (hasNote ? 10 : 0) + (hasPhoto ? 10 : 0);
+            kicker = '✦ 1 Month Ago Today';
+          } else {
+            // Standout rich flashback memory from the active year (prefers entries with both note + title/photo)
+            const entryDt = new Date(yNum, monthIndex, day);
+            const daysDiff = Math.abs(Math.round((now - entryDt) / 86400000));
+            if (daysDiff >= 14) {
+              priority = 30 + (hasNote ? 18 : 0) + (hasTitle ? 12 : 0) + (hasPhoto ? 15 : 0);
+              kicker = `✦ Time Capsule · ${MONTHS_ABBR[monthIndex]} ${day}, ${yNum}`;
+            }
+          }
+          if (priority > 0) {
+            candidates.push({ priority, kicker, topic: t, year: yNum, dk, monthIndex, day, entry: e, pKey, hasPhoto });
+          }
+        });
+      });
+    });
+
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => b.priority - a.priority || b.dk.localeCompare(a.dk));
+    // Deterministic daily pick among top rich flashbacks so it feels fresh each day
+    const topPool = candidates.slice(0, Math.min(5, candidates.length));
+    return topPool[(now.getDate() + now.getMonth()) % topPool.length];
+  }
+
+  function buildFlashbackCardElement(fb) {
+    if (!fb) return null;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'flashback-card';
+    const opt = (fb.entry.colors || []).length ? fb.topic.options.find(o => o.id === fb.entry.colors[0]) : null;
+    const col = opt ? getOptionColor(fb.topic, opt) : 'var(--accent)';
+    const title = (fb.entry.highlight && fb.entry.highlight.trim())
+      ? fb.entry.highlight.trim()
+      : (opt ? opt.label : fb.topic.name);
+    const sub = (fb.entry.note && fb.entry.note.trim())
+      ? fb.entry.note.trim()
+      : `${fb.topic.name}${fb.entry.creator ? ` · ${fb.entry.creator}` : ''}`;
+
+    btn.innerHTML = `
+      <div class="flashback-swatch" style="background:${col};color:${contrastTextColor(col)};">✦</div>
+      <div class="flashback-body">
+        <div class="flashback-kicker">${escapeHtml(fb.kicker)}</div>
+        <div class="flashback-title">${escapeHtml(title)}</div>
+        <div class="flashback-sub">${escapeHtml(sub)}</div>
+      </div>
+    `;
+    if (fb.hasPhoto) {
+      const pPromise = PhotoVault.keys.has(fb.pKey) ? PhotoVault.get(fb.pKey) : Promise.resolve(fb.entry.coverUrl || '');
+      pPromise.then(src => {
+        if (!src || !btn.isConnected) return;
+        const sw = btn.querySelector('.flashback-swatch');
+        if (!sw) return;
+        const img = document.createElement('img');
+        img.className = 'flashback-thumb';
+        img.src = src;
+        img.alt = '';
+        sw.replaceWith(img);
+      });
+    }
+    btn.onclick = () => {
+      closeModal('memories-modal');
+      if (state.activeTopicId !== fb.topic.id || state.currentYear !== fb.year) {
+        state.activeTopicId = fb.topic.id;
+        state.currentYear = fb.year;
+        saveState();
+        render();
+      }
+      openDayModal(fb.year, fb.monthIndex, fb.day);
+    };
+    return btn;
+  }
+
+  // =========================================================
+  // MILESTONE CELEBRATIONS (Streaks & Media Achievements)
+  // =========================================================
+  function collectCurrentMilestoneList(topic) {
+    const stats = computeStats(topic, state.currentYear);
+    const hit = [];
+    const streak = Math.max(stats.currentStreak, stats.bestStreak);
+    [7, 30, 100].forEach(n => {
+      if (streak >= n) hit.push({
+        key: `${topic.id}|streak_${n}`,
+        icon: n >= 30 ? '🔥' : '✦',
+        title: `${n}-Day Streak!`,
+        desc: `You've logged ${n} days in a row in ${topic.name}. Your ${state.currentYear} mosaic is coming alive!`
+      });
+    });
+    [10, 50, 100, 365].forEach(n => {
+      if (stats.totalLoggedDays >= n) hit.push({
+        key: `${topic.id}|${state.currentYear}|days_${n}`,
+        icon: n >= 100 ? '🏆' : '★',
+        title: n === 365 ? 'Full Year Completed!' : `${n} Days Logged!`,
+        desc: `You just reached ${n} logged days in ${topic.name} for ${state.currentYear}.`
+      });
+    });
+    if (isMediaTopic(topic)) {
+      const meta = MEDIA_META[topic.mediaType] || MEDIA_META.movie;
+      const shelfCount = collectShelfItems(topic, state.currentYear).length;
+      [5, 10, 25].forEach(n => {
+        if (shelfCount >= n) hit.push({
+          key: `${topic.id}|${state.currentYear}|media_${n}`,
+          icon: '★',
+          title: `${n} ${meta.nounPlural} Logged!`,
+          desc: `Your ${state.currentYear} ${topic.name} Shelf just hit ${n} ${meta.nounPlural.toLowerCase()} — check out your Cover Collage poster!`
+        });
+      });
+    }
+    return hit;
+  }
+
+  function seedAchievedMilestones() {
+    const seen = new Set(state.prefs.celebratedMilestones || []);
+    let changed = false;
+    state.topics.forEach(t => {
+      collectCurrentMilestoneList(t).forEach(m => {
+        if (!seen.has(m.key)) { seen.add(m.key); changed = true; }
+      });
+    });
+    if (changed) {
+      state.prefs.celebratedMilestones = Array.from(seen);
+      saveState();
+    }
+  }
+
+  function checkAndCelebrateMilestone(topic) {
+    const seen = new Set(state.prefs.celebratedMilestones || []);
+    const earned = collectCurrentMilestoneList(topic).filter(m => !seen.has(m.key));
+    if (!earned.length) return;
+    earned.forEach(m => seen.add(m.key));
+    state.prefs.celebratedMilestones = Array.from(seen);
+    saveState();
+    const top = earned[earned.length - 1];
+    document.getElementById('milestone-icon').textContent = top.icon;
+    document.getElementById('milestone-title').textContent = top.title;
+    document.getElementById('milestone-desc').textContent = top.desc;
+    hapticTap(18);
+    openModal('milestone-modal');
+  }
+
+  document.getElementById('milestone-share-btn').onclick = () => {
+    closeModal('milestone-modal');
+    openPosterStudio();
+  };
+
+  function renderPatternsPane(topic, stats) {
+    const list = document.getElementById('patterns-list');
+    list.innerHTML = '';
+
+    const fb = findFlashbackMemory();
+    const fbEl = buildFlashbackCardElement(fb);
+    if (fbEl) list.appendChild(fbEl);
+
+    const patterns = computeSmartPatterns(topic, state.currentYear);
+
+    if (patterns.correlations.length > 0) {
+      patterns.correlations.forEach(c => {
+        const badgeText = c.lift > 5
+          ? `+${c.lift}% higher`
+          : (c.lift < -5 ? `${c.lift}% lower` : `${c.withRate}% match`);
+        const card = document.createElement('div');
+        card.className = 'pattern-card';
+        card.innerHTML = `
+          <div class="pattern-card-head">
+            <span class="pattern-tag">Habit Impact</span>
+            <span class="pattern-lift">${badgeText}</span>
+          </div>
+          Days with <span class="inline-dot" style="background:${c.driverColor}"></span><strong>${escapeHtml(c.driverLabel)}</strong>
+          hit <strong>${escapeHtml(c.positiveLabel)}</strong> <strong>${c.withRate}%</strong> of the time.
+          <div class="pattern-sub">${c.withPos} of ${c.withTotal} days vs ${c.baseRate}% without (${c.withoutPos} of ${c.withoutTotal}).</div>
+        `;
+        list.appendChild(card);
+      });
+    } else {
+      const targetDays = 7;
+      const loggedShared = Math.min(patterns.bestOverlapCount, targetDays);
+      const pctBar = Math.round((loggedShared / targetDays) * 100);
+      const remaining = Math.max(0, targetDays - loggedShared);
+      const pairText = patterns.bestPairNames
+        ? `${escapeHtml(patterns.bestPairNames[0])} and ${escapeHtml(patterns.bestPairNames[1])}`
+        : 'two topics';
+
+      const progCard = document.createElement('div');
+      progCard.className = 'pattern-card';
+      progCard.innerHTML = `
+        <div class="pattern-card-head">
+          <span class="pattern-tag">Unlocking Patterns</span>
+          <span class="pattern-lift">${loggedShared} / ${targetDays} days</span>
+        </div>
+        <div class="pattern-progress-track"><div class="pattern-progress-fill" style="width:${pctBar}%;"></div></div>
+        Log <strong>${remaining} more ${remaining === 1 ? 'day' : 'days'}</strong> across ${pairText} to unlock reliable habit insights.
+        ${patterns.earlyTrend ? `
+          <div class="pattern-sub">
+            Early trend: <span class="inline-dot" style="background:${patterns.earlyTrend.driverColor}"></span><strong>${escapeHtml(patterns.earlyTrend.driverLabel)}</strong>
+            paired with ${escapeHtml(patterns.earlyTrend.positiveLabel)} on ${patterns.earlyTrend.withPos} of ${patterns.earlyTrend.withTotal} days.
+          </div>
+        ` : ''}
+      `;
+      list.appendChild(progCard);
+    }
+
+    const wdMax = Math.max(...stats.weekdayCounts, 1);
+    let bestWd = -1, bestWdVal = 0;
+    stats.weekdayCounts.forEach((v, i) => { if (v > bestWdVal) { bestWdVal = v; bestWd = i; } });
+
+    const wdCard = document.createElement('div');
+    wdCard.className = 'pattern-card';
+    wdCard.innerHTML = `
+      <div class="pattern-card-head">
+        <span class="pattern-tag">Weekday Rhythm</span>
+        <span style="font-size:0.7rem;color:var(--muted);">${bestWdVal > 0 ? `Peak: ${WEEKDAYS[bestWd]}` : 'No logs yet'}</span>
+      </div>
+      <div class="weekday-grid">
+        ${stats.weekdayCounts.map((v, i) => {
+          const h = v > 0 ? Math.max(14, Math.round((v / wdMax) * 100)) : 0;
+          return `<div class="wd-col" title="${WEEKDAYS[i]}: ${pluralDays(v)}"><div class="wd-bar-wrap"><div class="wd-bar" style="height:${h}%;"></div></div><span class="wd-lbl">${WEEKDAYS_1[i]}</span></div>`;
+        }).join('')}
+      </div>
+    `;
+    list.appendChild(wdCard);
+
+    const vaultCard = document.createElement('div');
+    vaultCard.className = 'pattern-card';
+    vaultCard.innerHTML = `
+      <div class="pattern-card-head">
+        <span class="pattern-tag">Vault &amp; Soundtrack</span>
+        <button type="button" class="text-link" id="open-soundtrack-shortcut" style="font-size:0.7rem;padding:0;">♫ ${patterns.songCount}/12 Songs</button>
+      </div>
+      <strong>${patterns.photoCount}</strong> ${patterns.photoCount === 1 ? 'cover / photo' : 'covers & photos'} and
+      <strong>${patterns.noteCount}</strong> ${patterns.noteCount === 1 ? 'title / note' : 'titles & notes'} saved in ${state.currentYear}.
+    `;
+    vaultCard.querySelector('#open-soundtrack-shortcut').onclick = () => openMemoriesWithFilter('soundtrack');
+    list.appendChild(vaultCard);
+  }
+
+  document.getElementById('tab-overview').onclick = () => { insightsTab = 'overview'; render(); };
+  document.getElementById('tab-patterns').onclick = () => { insightsTab = 'patterns'; render(); };
+
+  // =========================================================
+  // DAY LOG MODAL + COVER ART PICKER + PHOTO OF THE DAY
+  // =========================================================
+  let modalTempColors = [];
+  let modalPhotoDataUrl = null;
+  let modalCoverUrl = '';
+  let modalPhotoDirty = false;
+
+  function handleCellTap(monthIndex, day, dateKey) {
+    const topic = getActiveTopic();
+    if (quickPaintOptionId) {
+      const targetYear = state.currentYear;
+      const entry = getEntry(topic.id, targetYear, dateKey);
+      const prevEntry = JSON.parse(JSON.stringify(entry));
+      let colors = [...(entry.colors || [])];
+      const wasRemoving = colors.includes(quickPaintOptionId);
+      if (wasRemoving) colors = colors.filter(c => c !== quickPaintOptionId);
+      else colors = topic.multi ? [...colors, quickPaintOptionId] : [quickPaintOptionId];
+      setEntry(topic.id, targetYear, dateKey, {
+        colors, note: entry.note || '', highlight: entry.highlight || '', creator: entry.creator || '', coverUrl: entry.coverUrl || ''
+      });
+      hapticTap(10);
+      lastPoppedKey = dateKey;
+      const paintedOpt = topic.options.find(o => o.id === quickPaintOptionId);
+      lastPoppedColor = paintedOpt ? getOptionColor(topic, paintedOpt) : '';
+      render();
+      const shortLbl = paintedOpt ? paintedOpt.label.split(/[\/·]/)[0].trim() : '';
+      const actionMsg = wasRemoving
+        ? `Removed ${shortLbl} on ${MONTHS_ABBR[monthIndex]} ${day}`
+        : `Painted ${MONTHS_ABBR[monthIndex]} ${day}${shortLbl ? ` · ${shortLbl}` : ''}`;
+      showToast(actionMsg, () => {
+        setEntry(topic.id, targetYear, dateKey, prevEntry);
+        hapticTap(8);
+        render();
+        showToast('Quick-Paint undone');
+      });
+      if (!wasRemoving) checkAndCelebrateMilestone(topic);
+      return;
+    }
+    openDayModal(state.currentYear, monthIndex, day);
+  }
+
+  async function openDayModal(year, monthIndex, day) {
+    const topic = getActiveTopic();
+    const meta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+    selectedDate = { year, monthIndex, day };
+    const dateKey = formatDateKey(monthIndex, day);
+    const weekday = WEEKDAYS[new Date(year, monthIndex, day).getDay()];
+
+    document.getElementById('day-modal-title').textContent = `${weekday}, ${MONTHS_ABBR[monthIndex]} ${day}, ${year}`;
+    document.getElementById('day-modal-sub').textContent = topic.multi
+      ? `${topic.name} · Tap to toggle dots for this day:`
+      : `${topic.name} · Choose a rating / status for this day:`;
+
+    document.getElementById('day-highlight-label').textContent = meta.label;
+    document.getElementById('day-highlight').placeholder = meta.placeholder;
+    document.getElementById('day-note-label').textContent = meta.noteLabel;
+    const creatorWrap = document.getElementById('day-creator-wrap');
+    if (meta.creatorLabel) {
+      creatorWrap.style.display = 'block';
+      document.getElementById('day-creator-label').textContent = meta.creatorLabel;
+      document.getElementById('day-creator').placeholder = meta.creatorPlaceholder;
+    } else {
+      creatorWrap.style.display = 'none';
+    }
+    document.getElementById('cover-picker-tray').classList.remove('open');
+
+    const entry = getEntry(topic.id, year, dateKey);
+    modalTempColors = [...(entry.colors || [])];
+    document.getElementById('day-highlight').value = entry.highlight || '';
+    document.getElementById('day-creator').value = entry.creator || '';
+    document.getElementById('day-note').value = entry.note || '';
+
+    renderDayModalOptions(topic);
+
+    modalPhotoDataUrl = null;
+    modalCoverUrl = entry.coverUrl || '';
+    modalPhotoDirty = false;
+    updateDayPhotoUI(meta.portrait);
+    document.getElementById('save-day-btn').textContent = dayModalReturnToCapsule ? 'Save & Back' : 'Done';
+    openModal('day-modal');
+
+    const pKey = photoKey(topic.id, year, dateKey);
+    if (PhotoVault.keys.has(pKey)) {
+      const dataUrl = await PhotoVault.get(pKey);
+      if (selectedDate && selectedDate.year === year && formatDateKey(selectedDate.monthIndex, selectedDate.day) === dateKey) {
+        modalPhotoDataUrl = dataUrl;
+        updateDayPhotoUI(meta.portrait);
+      }
+    }
+  }
+
+  function updateDayPhotoUI(isPortrait = false) {
+    const emptyWrap = document.getElementById('day-photo-empty-actions');
+    const prevWrap = document.getElementById('day-photo-preview-wrap');
+    const thumb = document.getElementById('day-photo-thumb');
+    const caption = document.getElementById('day-photo-caption');
+    const activeSrc = modalPhotoDataUrl || modalCoverUrl;
+    thumb.classList.toggle('poster-ratio', Boolean(isPortrait));
+
+    if (activeSrc) {
+      emptyWrap.style.display = 'none';
+      prevWrap.style.display = 'flex';
+      thumb.src = activeSrc;
+      caption.textContent = modalPhotoDataUrl
+        ? 'Cached locally (works offline) · Tap to zoom'
+        : 'Cover linked · Tap to zoom';
+    } else {
+      emptyWrap.style.display = 'flex';
+      prevWrap.style.display = 'none';
+      thumb.removeAttribute('src');
+    }
+  }
+
+  function renderDayModalOptions(topic) {
+    const list = document.getElementById('day-options');
+    list.innerHTML = '';
+    topic.options.forEach(opt => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isSel = modalTempColors.includes(opt.id);
+      btn.className = 'option-btn' + (isSel ? ' selected' : '');
+      btn.innerHTML = `
+        <span class="option-left">
+          <span class="option-swatch" style="background:${getOptionColor(topic, opt)}"></span>
+          <span>${escapeHtml(opt.label)}</span>
+        </span>
+        <span style="font-weight:800; color:var(--accent);">${isSel ? '✓' : ''}</span>
+      `;
+      btn.onclick = () => {
+        if (topic.multi) modalTempColors = isSel ? modalTempColors.filter(c => c !== opt.id) : [...modalTempColors, opt.id];
+        else modalTempColors = isSel ? [] : [opt.id];
+        renderDayModalOptions(topic);
+      };
+      list.appendChild(btn);
+    });
+  }
+
+  let daySearchTimer = null;
+  let daySearchAbort = null;
+  let daySearchSeq = 0;
+
+  function cancelDayCoverSearch() {
+    clearTimeout(daySearchTimer);
+    if (daySearchAbort) { daySearchAbort.abort(); daySearchAbort = null; }
+  }
+
+  async function runDayCoverSearch(isAuto = false) {
+    const topic = getActiveTopic();
+    const meta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+    const query = document.getElementById('day-highlight').value.trim();
+    const creator = meta.creatorLabel ? document.getElementById('day-creator').value.trim() : '';
+    const tray = document.getElementById('cover-picker-tray');
+    const status = document.getElementById('cover-picker-status');
+    const row = document.getElementById('cover-results-row');
+
+    if (!query && !creator) {
+      if (!isAuto) {
+        showToast('Type a title (and optional artist/author) first');
+        document.getElementById('day-highlight').focus();
+      } else {
+        tray.classList.remove('open');
+      }
+      return;
+    }
+
+    // Bonus: If user pasted a Spotify or Apple Music link into the Title/Song box, auto-fill immediately!
+    if (isSafeExternalUrl(query) && (query.includes('spotify.com') || query.includes('apple.com'))) {
+      if (navigator.onLine === false) return;
+      showToast('Looking up track link...');
+      const info = await autoFillSongFromUrl(query);
+      if (info) {
+        if (info.title) document.getElementById('day-highlight').value = info.title;
+        if (info.artist) document.getElementById('day-creator').value = info.artist;
+        if (info.cover) {
+          const cached = await tryCacheRemoteCover(info.cover);
+          modalPhotoDataUrl = cached.dataUrl;
+          modalCoverUrl = cached.coverUrl;
+          modalPhotoDirty = true;
+          updateDayPhotoUI(false);
+        }
+        tray.classList.remove('open');
+        showToast('Song & cover auto-filled!');
+        return;
+      }
+      if (isAuto) return;
+    }
+
+    if (isAuto && (navigator.onLine === false || isSafeExternalUrl(query))) return;
+
+    cancelDayCoverSearch();
+    const seq = ++daySearchSeq;
+    daySearchAbort = new AbortController();
+
+    tray.classList.add('open');
+    const labelStr = [query, creator].filter(Boolean).join(' · ');
+    status.textContent = isAuto ? `Suggestions for "${labelStr}"...` : `Searching for "${labelStr}"...`;
+    if (!isAuto) row.innerHTML = '';
+
+    const results = await searchMediaCovers(query, topic.mediaType || 'music', creator, daySearchAbort.signal);
+    if (seq !== daySearchSeq) return;
+
+    row.innerHTML = '';
+    if (!results.length) {
+      if (isAuto) {
+        tray.classList.remove('open');
+      } else {
+        status.textContent = 'No matches found (try adding an artist or author, or upload a photo below).';
+      }
+      return;
+    }
+
+    status.textContent = `Tap to select (${results.length} matches):`;
+
+    results.forEach(item => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'cover-result-card' + (item.square ? ' square-art' : '');
+      card.innerHTML = `
+        <img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.title)}" loading="lazy" />
+        <span class="cover-result-title">${escapeHtml(item.title)}</span>
+        <span class="cover-result-sub">${escapeHtml(item.sub || '')}</span>
+      `;
+      card.onclick = async () => {
+        cancelDayCoverSearch();
+        status.textContent = 'Saving cover locally...';
+        const cached = await tryCacheRemoteCover(item.cover);
+        modalPhotoDataUrl = cached.dataUrl;
+        modalCoverUrl = cached.coverUrl;
+        modalPhotoDirty = true;
+        // Fill canonical title & creator from chosen suggestion so partial typing or replacements complete cleanly!
+        document.getElementById('day-highlight').value = item.title;
+        if (meta.creatorLabel && item.creator) {
+          document.getElementById('day-creator').value = item.creator;
+        }
+        updateDayPhotoUI(meta.portrait && !item.square);
+        tray.classList.remove('open');
+        showToast(cached.dataUrl ? 'Title & cover saved offline!' : 'Title & cover attached!');
+      };
+      row.appendChild(card);
+    });
+  }
+
+  function scheduleAutoDayCoverSearch() {
+    cancelDayCoverSearch();
+    const q = document.getElementById('day-highlight').value.trim();
+    const c = document.getElementById('day-creator').value.trim();
+    const tray = document.getElementById('cover-picker-tray');
+    const isMusicUrl = isSafeExternalUrl(q) && (q.includes('spotify.com') || q.includes('apple.com'));
+
+    if (!isMusicUrl && (q + c).length < 3) {
+      tray.classList.remove('open');
+      return;
+    }
+    daySearchTimer = setTimeout(() => runDayCoverSearch(true), isMusicUrl ? 120 : 380);
+  }
+
+  document.getElementById('find-cover-btn').onclick = () => runDayCoverSearch(false);
+  document.getElementById('day-highlight').addEventListener('input', scheduleAutoDayCoverSearch);
+  document.getElementById('day-creator').addEventListener('input', scheduleAutoDayCoverSearch);
+  document.getElementById('day-highlight').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); runDayCoverSearch(false); }
+  });
+  document.getElementById('day-creator').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); runDayCoverSearch(false); }
+  });
+  document.getElementById('close-cover-picker').onclick = () => {
+    cancelDayCoverSearch();
+    document.getElementById('cover-picker-tray').classList.remove('open');
+  };
+
+  async function saveCurrentDayModal(closeAfter = true) {
+    if (!selectedDate) return;
+    const topic = getActiveTopic();
+    const dateKey = formatDateKey(selectedDate.monthIndex, selectedDate.day);
+    setEntry(topic.id, selectedDate.year, dateKey, {
+      colors: modalTempColors,
+      highlight: document.getElementById('day-highlight').value,
+      creator: document.getElementById('day-creator').value,
+      note: document.getElementById('day-note').value,
+      coverUrl: modalCoverUrl
+    });
+
+    const pKey = photoKey(topic.id, selectedDate.year, dateKey);
+    if (modalPhotoDirty) {
+      if (modalPhotoDataUrl) await PhotoVault.put(pKey, modalPhotoDataUrl);
+      else await PhotoVault.del(pKey);
+    }
+
+    if (modalTempColors.length) hapticTap(10);
+    lastPoppedKey = dateKey;
+    const firstOpt = modalTempColors.length ? topic.options.find(o => o.id === modalTempColors[0]) : null;
+    lastPoppedColor = firstOpt ? getOptionColor(topic, firstOpt) : '';
+    if (closeAfter) closeModal('day-modal');
+    render();
+    if (closeAfter && modalTempColors.length && !dayModalReturnToCapsule) {
+      checkAndCelebrateMilestone(topic);
+    }
+  }
+
+  async function stepDayModal(delta) {
+    if (!selectedDate) return;
+    await saveCurrentDayModal(false);
+    const d = new Date(selectedDate.year, selectedDate.monthIndex, selectedDate.day + delta);
+    if (d.getFullYear() !== state.currentYear) { state.currentYear = d.getFullYear(); saveState(); }
+    await openDayModal(d.getFullYear(), d.getMonth(), d.getDate());
+    render();
+  }
+
+  document.getElementById('day-photo-add-btn').onclick = () => document.getElementById('day-photo-input').click();
+  document.getElementById('day-photo-replace-btn').onclick = () => document.getElementById('day-photo-input').click();
+  document.getElementById('day-photo-remove-btn').onclick = () => {
+    modalPhotoDataUrl = null;
+    modalCoverUrl = '';
+    modalPhotoDirty = true;
+    const meta = MEDIA_META[getActiveTopic().mediaType || 'none'] || MEDIA_META.none;
+    updateDayPhotoUI(meta.portrait);
+  };
+  document.getElementById('day-photo-thumb').onclick = () => {
+    const src = modalPhotoDataUrl || modalCoverUrl;
+    if (src) openLightbox(src);
+  };
+  document.getElementById('day-photo-input').onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      modalPhotoDataUrl = await compressImageFile(file);
+      modalCoverUrl = '';
+      modalPhotoDirty = true;
+      const meta = MEDIA_META[getActiveTopic().mediaType || 'none'] || MEDIA_META.none;
+      updateDayPhotoUI(meta.portrait);
+      showToast('Photo ready (saved locally on Done)');
+    } catch (err) {
+      showToast('Could not read image file');
+    }
+  };
+
+  document.getElementById('save-day-btn').onclick = () => saveCurrentDayModal(true);
+  document.getElementById('prev-day-btn').onclick = () => stepDayModal(-1);
+  document.getElementById('next-day-btn').onclick = () => stepDayModal(1);
+
+  document.getElementById('clear-day-btn').onclick = async () => {
+    if (!selectedDate) return;
+    const topic = getActiveTopic();
+    const { year, monthIndex, day } = selectedDate;
+    const dateKey = formatDateKey(monthIndex, day);
+    const pKey = photoKey(topic.id, year, dateKey);
+
+    const prevEntry = JSON.parse(JSON.stringify(getEntry(topic.id, year, dateKey)));
+    const prevPhoto = PhotoVault.keys.has(pKey) ? await PhotoVault.get(pKey) : null;
+
+    setEntry(topic.id, year, dateKey, { colors: [], note: '', highlight: '', creator: '', coverUrl: '' });
+    await PhotoVault.del(pKey);
+    closeModal('day-modal');
+    render();
+
+    showToast(`Cleared ${MONTHS_ABBR[monthIndex]} ${day}`, async () => {
+      setEntry(topic.id, year, dateKey, prevEntry);
+      if (prevPhoto) await PhotoVault.put(pKey, prevPhoto);
+      render();
+      showToast('Day restored!');
+    });
+  };
+
+  // =========================================================
+  // TODAY'S CAPSULE UNIFIED 5-SECOND CHECK-IN MODAL (With Catch-Up Stepper)
+  // =========================================================
+  let dayModalReturnToCapsule = null;
+  let capsuleDate = new Date();
+
+  function isSameCalendarDay(a, b) {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+
+  function updateCapsuleHeader(dt) {
+    const now = new Date();
+    const y = dt.getFullYear();
+    const m = dt.getMonth();
+    const d = dt.getDate();
+    const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const isToday = isSameCalendarDay(dt, now);
+    const isYest = isSameCalendarDay(dt, yest);
+    const prefix = isToday ? 'Today' : (isYest ? 'Yesterday' : WEEKDAYS[dt.getDay()]);
+    const label = (isToday || isYest)
+      ? `${prefix} · ${MONTHS_ABBR[m]} ${d}`
+      : `${prefix}, ${MONTHS_ABBR[m]} ${d}${y !== now.getFullYear() ? `, ${y}` : ''}`;
+    document.getElementById('capsule-modal-title').textContent = label;
+    document.getElementById('capsule-jump-today').style.display = isToday ? 'none' : 'inline-block';
+    const nextBtn = document.getElementById('capsule-next-day');
+    nextBtn.disabled = isToday;
+    nextBtn.style.opacity = isToday ? '0.35' : '1';
+    nextBtn.style.cursor = isToday ? 'default' : 'pointer';
+  }
+
+  function restoreFromDayModalToCapsule() {
+    if (!dayModalReturnToCapsule) return;
+    const ret = dayModalReturnToCapsule;
+    dayModalReturnToCapsule = null;
+    if (ret.prevTopicId && state.topics.some(t => t.id === ret.prevTopicId)) {
+      state.activeTopicId = ret.prevTopicId;
+      saveState();
+      render();
+    }
+    capsuleDate = new Date(ret.y, ret.m, ret.d);
+    updateCapsuleHeader(capsuleDate);
+    renderCapsuleBody(ret.y, ret.m, ret.d);
+    openModal('capsule-modal');
+  }
+
+  function openTodayCapsule(targetDate = null) {
+    const dt = targetDate ? new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate()) : new Date();
+    capsuleDate = dt;
+    const y = dt.getFullYear();
+    const m = dt.getMonth();
+    const d = dt.getDate();
+    if (state.currentYear !== y) { state.currentYear = y; saveState(); render(); }
+    focusedMonth = m;
+    updateCapsuleHeader(dt);
+    renderCapsuleBody(y, m, d);
+    openModal('capsule-modal');
+  }
+
+  function stepCapsuleDate(delta) {
+    const now = new Date();
+    const todayFloor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const next = new Date(capsuleDate.getFullYear(), capsuleDate.getMonth(), capsuleDate.getDate() + delta);
+    if (next > todayFloor) return;
+    capsuleDate = next;
+    const y = next.getFullYear();
+    const m = next.getMonth();
+    const d = next.getDate();
+    if (state.currentYear !== y) { state.currentYear = y; saveState(); render(); }
+    focusedMonth = m;
+    updateCapsuleHeader(next);
+    renderCapsuleBody(y, m, d);
+  }
+
+  document.getElementById('capsule-prev-day').onclick = () => stepCapsuleDate(-1);
+  document.getElementById('capsule-next-day').onclick = () => stepCapsuleDate(1);
+  document.getElementById('capsule-jump-today').onclick = () => openTodayCapsule(new Date());
+
+  function openDayFromCapsule(topicId, y, m, d) {
+    const prevTopicId = state.activeTopicId;
+    dayModalReturnToCapsule = { prevTopicId, y, m, d };
+    closeModal('capsule-modal');
+    state.activeTopicId = topicId;
+    saveState();
+    render();
+    openDayModal(y, m, d);
+  }
+
+  function renderCapsuleBody(y, m, d) {
+    const list = document.getElementById('capsule-list');
+    const dateKey = formatDateKey(m, d);
+    list.innerHTML = '';
+
+    state.topics.forEach(t => {
+      const entry = getEntry(t.id, y, dateKey);
+      const cols = entry.colors || [];
+      const pKey = photoKey(t.id, y, dateKey);
+      const hasPhoto = PhotoVault.keys.has(pKey) || Boolean(entry.coverUrl);
+      const hasExtras = Boolean((entry.note && entry.note.trim()) || (entry.highlight && entry.highlight.trim()) || hasPhoto);
+      const block = document.createElement('div');
+      block.className = 'capsule-block';
+
+      if (isMediaTopic(t)) {
+        const primaryOpt = cols.length ? t.options.find(o => o.id === cols[0]) : null;
+        const rating = primaryOpt ? getOptionRating(t, primaryOpt.id) : null;
+        const summary = entry.highlight
+          ? `${entry.highlight}${rating ? ` · ★${rating}/5` : ''}`
+          : (primaryOpt ? primaryOpt.label : 'Nothing logged today');
+        block.innerHTML = `
+          <div class="capsule-block-head" style="margin-bottom:4px;">
+            <span class="capsule-topic-name">${escapeHtml(t.name)}</span>
+            <button type="button" class="text-link">${entry.highlight || primaryOpt || hasExtras ? 'Edit' : '+ Log'}</button>
+          </div>
+          <div class="capsule-media-row">
+            <span style="color:${entry.highlight || primaryOpt ? 'var(--text)' : 'var(--muted)'}; font-weight:${entry.highlight ? '650' : '500'};">${escapeHtml(summary)}</span>
+          </div>
+        `;
+        block.querySelector('.text-link').onclick = () => openDayFromCapsule(t.id, y, m, d);
+      } else {
+        const extraPreviewParts = [];
+        if (entry.highlight && entry.highlight.trim()) extraPreviewParts.push(`♫ ${entry.highlight.trim()}`);
+        if (entry.note && entry.note.trim()) extraPreviewParts.push(entry.note.trim());
+        else if (hasPhoto && !entry.highlight) extraPreviewParts.push('Photo attached');
+        const extraLine = extraPreviewParts.length
+          ? `<div style="font-size:0.72rem;color:var(--muted);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(extraPreviewParts.join(' · '))}</div>`
+          : '';
+        block.innerHTML = `
+          <div class="capsule-block-head">
+            <span class="capsule-topic-name">${escapeHtml(t.name)}${t.multi ? ' · Multi' : ''}</span>
+            <button type="button" class="text-link">${hasExtras ? 'Edit Note / Photo' : '+ Note / Photo'}</button>
+          </div>
+          <div class="capsule-chips"></div>
+          ${extraLine}
+        `;
+        block.querySelector('.text-link').onclick = () => openDayFromCapsule(t.id, y, m, d);
+        const chipsWrap = block.querySelector('.capsule-chips');
+        t.options.forEach(opt => {
+          const isSel = cols.includes(opt.id);
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'capsule-chip' + (isSel ? ' selected' : '');
+          chip.innerHTML = `<span class="legend-swatch" style="background:${getOptionColor(t, opt)};width:10px;height:10px;"></span><span>${escapeHtml(opt.label)}</span>`;
+          chip.onclick = () => {
+            let nextColors;
+            if (t.multi) nextColors = isSel ? cols.filter(c => c !== opt.id) : [...cols, opt.id];
+            else nextColors = isSel ? [] : [opt.id];
+            setEntry(t.id, y, dateKey, {
+              colors: nextColors,
+              highlight: entry.highlight || '',
+              creator: entry.creator || '',
+              note: entry.note || '',
+              coverUrl: entry.coverUrl || ''
+            });
+            hapticTap(10);
+            lastPoppedKey = dateKey;
+            lastPoppedColor = getOptionColor(t, opt);
+            renderCapsuleBody(y, m, d);
+            render();
+          };
+          chipsWrap.appendChild(chip);
+        });
+      }
+      list.appendChild(block);
+    });
+  }
+
+  document.getElementById('log-today-btn').onclick = () => openTodayCapsule();
+  document.getElementById('reminder-log-now').onclick = () => openTodayCapsule();
+  document.getElementById('reminder-dismiss').onclick = () => {
+    reminderDismissedSession = true;
+    document.getElementById('reminder-banner').classList.remove('show');
+  };
+  document.getElementById('jump-today-year').onclick = () => {
+    const nowYear = new Date().getFullYear();
+    if (state.currentYear !== nowYear) activePartnerId = null;
+    state.currentYear = nowYear;
+    saveState();
+    render();
+  };
+  document.getElementById('clear-paint-btn').onclick = () => {
+    quickPaintOptionId = null;
+    shelfFilterOptId = 'all';
+    render();
+  };
+
+  // =========================================================
+  // SONG OF THE MONTH MODAL (Apple Music / Spotify + Art)
+  // =========================================================
+  let editingSongMonth = 0;
+  let editingSongYear = new Date().getFullYear();
+  let editingSongArtDataUrl = null;
+  let editingSongCoverUrl = '';
+  let editingSongArtDirty = false;
+  let songReturnTo = null; // 'poster' | 'memories' | null
+
+  async function openSongModal(year, monthIndex, returnTo = null) {
+    editingSongYear = year;
+    editingSongMonth = monthIndex;
+    songReturnTo = returnTo;
+    document.getElementById('song-modal-title').textContent = `Song of ${FULL_MONTHS[monthIndex]} ${year}`;
+    document.getElementById('song-cover-tray').classList.remove('open');
+
+    const existing = getMonthlySong(year, monthIndex) || {};
+    document.getElementById('song-url-input').value = existing.url || '';
+    document.getElementById('song-title-input').value = existing.title || '';
+    document.getElementById('song-artist-input').value = existing.artist || '';
+
+    editingSongArtDataUrl = null;
+    editingSongCoverUrl = existing.coverUrl || '';
+    editingSongArtDirty = false;
+    updateSongArtUI();
+    openModal('song-modal');
+
+    const aKey = songArtKey(year, monthIndex);
+    if (PhotoVault.keys.has(aKey)) {
+      const dataUrl = await PhotoVault.get(aKey);
+      if (editingSongYear === year && editingSongMonth === monthIndex) {
+        editingSongArtDataUrl = dataUrl;
+        updateSongArtUI();
+      }
+    }
+  }
+
+  function updateSongArtUI() {
+    const wrap = document.getElementById('song-art-preview-wrap');
+    const img = document.getElementById('song-art-preview');
+    const lbl = document.getElementById('song-platform-detected');
+    const src = editingSongArtDataUrl || editingSongCoverUrl;
+    const plat = detectMusicPlatform(document.getElementById('song-url-input').value);
+    if (src) {
+      wrap.style.display = 'flex';
+      img.src = src;
+      lbl.textContent = `${plat.label} cover attached`;
+    } else {
+      wrap.style.display = 'none';
+      img.removeAttribute('src');
+    }
+  }
+
+  document.getElementById('song-autofill-btn').onclick = async () => {
+    const url = document.getElementById('song-url-input').value.trim();
+    if (!url) return showToast('Paste a Spotify or Apple Music link first');
+    showToast('Looking up track info...');
+    const info = await autoFillSongFromUrl(url);
+    if (!info) return showToast('Could not auto-fill link — type title & tap Search');
+    if (info.title) document.getElementById('song-title-input').value = info.title;
+    if (info.artist) document.getElementById('song-artist-input').value = info.artist;
+    if (info.cover) {
+      const cached = await tryCacheRemoteCover(info.cover);
+      editingSongArtDataUrl = cached.dataUrl;
+      editingSongCoverUrl = cached.coverUrl;
+      editingSongArtDirty = true;
+      updateSongArtUI();
+    }
+    showToast('Song auto-filled!');
+  };
+
+  let songSearchTimer = null;
+  let songSearchAbort = null;
+  let songSearchSeq = 0;
+
+  function cancelSongSearch() {
+    clearTimeout(songSearchTimer);
+    if (songSearchAbort) { songSearchAbort.abort(); songSearchAbort = null; }
+  }
+
+  async function runSongCoverSearch(isAuto = false) {
+    const title = document.getElementById('song-title-input').value.trim();
+    const artist = document.getElementById('song-artist-input').value.trim();
+    const tray = document.getElementById('song-cover-tray');
+    const status = document.getElementById('song-cover-status');
+    const row = document.getElementById('song-cover-results');
+
+    if (!title && !artist) {
+      if (!isAuto) showToast('Type a song title or artist first');
+      else tray.classList.remove('open');
+      return;
+    }
+    if (isAuto && navigator.onLine === false) return;
+
+    cancelSongSearch();
+    const seq = ++songSearchSeq;
+    songSearchAbort = new AbortController();
+
+    tray.classList.add('open');
+    const qLabel = [title, artist].filter(Boolean).join(' · ');
+    status.textContent = isAuto ? `Suggestions for "${qLabel}"...` : `Searching "${qLabel}"...`;
+    if (!isAuto) row.innerHTML = '';
+
+    const results = await searchMediaCovers(title, 'music', artist, songSearchAbort.signal);
+    if (seq !== songSearchSeq) return;
+
+    row.innerHTML = '';
+    if (!results.length) {
+      if (isAuto) tray.classList.remove('open');
+      else status.textContent = 'No tracks found.';
+      return;
+    }
+
+    status.textContent = 'Tap a track to auto-fill title, artist & art:';
+    results.forEach(item => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'cover-result-card square-art';
+      card.innerHTML = `
+        <img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.title)}" loading="lazy" />
+        <span class="cover-result-title">${escapeHtml(item.title)}</span>
+        <span class="cover-result-sub">${escapeHtml(item.sub || '')}</span>
+      `;
+      card.onclick = async () => {
+        cancelSongSearch();
+        document.getElementById('song-title-input').value = item.title;
+        if (item.artist) document.getElementById('song-artist-input').value = item.artist;
+        if (!document.getElementById('song-url-input').value.trim() && item.url) {
+          document.getElementById('song-url-input').value = item.url;
+        }
+        const cached = await tryCacheRemoteCover(item.cover);
+        editingSongArtDataUrl = cached.dataUrl;
+        editingSongCoverUrl = cached.coverUrl;
+        editingSongArtDirty = true;
+        updateSongArtUI();
+        tray.classList.remove('open');
+        showToast('Track & album cover attached!');
+      };
+      row.appendChild(card);
+    });
+  }
+
+  function scheduleAutoSongSearch() {
+    cancelSongSearch();
+    const t = document.getElementById('song-title-input').value.trim();
+    const a = document.getElementById('song-artist-input').value.trim();
+    if ((t + a).length < 3) {
+      document.getElementById('song-cover-tray').classList.remove('open');
+      return;
+    }
+    songSearchTimer = setTimeout(() => runSongCoverSearch(true), 380);
+  }
+
+  document.getElementById('song-find-cover-btn').onclick = () => runSongCoverSearch(false);
+  document.getElementById('song-title-input').addEventListener('input', scheduleAutoSongSearch);
+  document.getElementById('song-artist-input').addEventListener('input', scheduleAutoSongSearch);
+
+  document.getElementById('close-song-cover-tray').onclick = () => {
+    cancelSongSearch();
+    document.getElementById('song-cover-tray').classList.remove('open');
+  };
+  document.getElementById('song-art-remove-btn').onclick = () => {
+    editingSongArtDataUrl = null;
+    editingSongCoverUrl = '';
+    editingSongArtDirty = true;
+    updateSongArtUI();
+  };
+  document.getElementById('song-art-preview').onclick = () => {
+    const src = editingSongArtDataUrl || editingSongCoverUrl;
+    if (src) openLightbox(src);
+  };
+  document.getElementById('song-url-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('song-autofill-btn').click(); }
+  });
+  document.getElementById('song-title-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('song-find-cover-btn').click(); }
+  });
+  document.getElementById('song-artist-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('song-find-cover-btn').click(); }
+  });
+
+  document.getElementById('save-song-btn').onclick = async () => {
+    const title = document.getElementById('song-title-input').value.trim();
+    const artist = document.getElementById('song-artist-input').value.trim();
+    const url = document.getElementById('song-url-input').value.trim();
+    if (!title && !url) return showToast('Enter a song title or link');
+    const plat = detectMusicPlatform(url);
+    setMonthlySong(editingSongYear, editingSongMonth, {
+      title: title || 'Song of the Month',
+      artist,
+      url,
+      platform: plat.id,
+      coverUrl: editingSongCoverUrl
+    });
+
+    const aKey = songArtKey(editingSongYear, editingSongMonth);
+    if (editingSongArtDirty) {
+      if (editingSongArtDataUrl) await PhotoVault.put(aKey, editingSongArtDataUrl);
+      else await PhotoVault.del(aKey);
+    }
+
+    closeModal('song-modal');
+    render();
+    if (songReturnTo === 'poster') {
+      updatePosterSongStrip();
+      await renderPosterCanvas();
+    } else if (songReturnTo === 'memories') {
+      renderMemoriesFeed();
+    }
+    showToast(`Saved ${FULL_MONTHS[editingSongMonth]} Song of the Month!`);
+  };
+
+  document.getElementById('clear-song-btn').onclick = async () => {
+    setMonthlySong(editingSongYear, editingSongMonth, null);
+    await PhotoVault.del(songArtKey(editingSongYear, editingSongMonth));
+    closeModal('song-modal');
+    render();
+    if (songReturnTo === 'poster') {
+      updatePosterSongStrip();
+      await renderPosterCanvas();
+    } else if (songReturnTo === 'memories') {
+      renderMemoriesFeed();
+    }
+    showToast('Cleared Song of the Month');
+  };
+
+  // =========================================================
+  // MEMORIES VAULT + GLOBAL SEARCH + 12-TRACK SOUNDTRACK MODAL
+  // =========================================================
+  let memoriesFilter = 'all';
+  let memoriesScope = 'topic'; // 'topic' | 'all'
+
+  function syncMemoriesScopeUI() {
+    document.getElementById('memories-scope-topic').classList.toggle('active', memoriesScope === 'topic');
+    document.getElementById('memories-scope-all').classList.toggle('active', memoriesScope === 'all');
+    document.getElementById('memories-scope-tabs').style.display = memoriesFilter === 'soundtrack' ? 'none' : 'grid';
+  }
+
+  function openMemoriesWithFilter(filter) {
+    memoriesFilter = filter;
+    memoriesScope = 'topic';
+    document.querySelectorAll('#memories-filters .filter-chip').forEach(b =>
+      b.classList.toggle('active', b.dataset.filter === filter)
+    );
+    syncMemoriesScopeUI();
+    document.getElementById('memories-search').value = '';
+    openModal('memories-modal');
+    renderMemoriesFeed();
+  }
+
+  let memoriesRenderSeq = 0;
+
+  async function renderMemoriesFeed() {
+    const seq = ++memoriesRenderSeq;
+    const topic = getActiveTopic();
+    const meta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+    const year = state.currentYear;
+    const query = (document.getElementById('memories-search').value || '').trim().toLowerCase();
+    const feed = document.getElementById('memories-feed');
+
+    if (memoriesFilter === 'soundtrack') {
+      document.getElementById('memories-modal-title').textContent = `${year} Soundtrack (12 Months)`;
+      const monthRows = [];
+      for (let m = 0; m < 12; m++) {
+        const song = getMonthlySong(year, m);
+        if (query && song) {
+          const hay = `${FULL_MONTHS[m]} ${song.title || ''} ${song.artist || ''}`.toLowerCase();
+          if (!hay.includes(query)) continue;
+        } else if (query && !song) {
+          if (!FULL_MONTHS[m].toLowerCase().includes(query)) continue;
+        }
+        const aKey = songArtKey(year, m);
+        monthRows.push({ m, song, aKey, hasArt: PhotoVault.keys.has(aKey) });
+      }
+      const arts = await Promise.all(
+        monthRows.map(r => (r.hasArt ? PhotoVault.get(r.aKey) : Promise.resolve(null)))
+      );
+      if (seq !== memoriesRenderSeq) return;
+
+      feed.innerHTML = '';
+      const list = document.createElement('div');
+      list.className = 'soundtrack-list';
+
+      monthRows.forEach(({ m, song }, idx) => {
+        const row = document.createElement('div');
+        row.className = 'soundtrack-row';
+        const artSrc = arts[idx] || (song && song.coverUrl) || '';
+
+        if (artSrc) {
+          const img = document.createElement('img');
+          img.className = 'soundtrack-art';
+          img.src = artSrc;
+          img.alt = song ? song.title : FULL_MONTHS[m];
+          img.style.cursor = 'pointer';
+          img.onclick = () => openLightbox(artSrc);
+          row.appendChild(img);
+        } else {
+          const ph = document.createElement('div');
+          ph.className = 'soundtrack-art';
+          ph.textContent = '♫';
+          row.appendChild(ph);
+        }
+
+        const info = document.createElement('div');
+        info.className = 'soundtrack-info';
+        if (song) {
+          info.innerHTML = `
+            <div class="soundtrack-month">${FULL_MONTHS[m]}</div>
+            <div class="soundtrack-title">${escapeHtml(song.title)}</div>
+            <div class="soundtrack-artist">${escapeHtml(song.artist || 'Song of the Month')}</div>
+          `;
+        } else {
+          info.innerHTML = `
+            <div class="soundtrack-month">${FULL_MONTHS[m]}</div>
+            <div class="soundtrack-artist">No song crowned yet</div>
+          `;
+        }
+        row.appendChild(info);
+
+        if (song && isSafeExternalUrl(song.url)) {
+          const plat = detectMusicPlatform(song.url);
+          const link = document.createElement('a');
+          link.className = `platform-pill ${plat.id}`;
+          link.href = song.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = plat.label;
+          row.appendChild(link);
+        }
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'text-link';
+        editBtn.textContent = song ? 'Edit' : '+ Set';
+        editBtn.onclick = () => openSongModal(year, m, 'memories');
+        row.appendChild(editBtn);
+
+        list.appendChild(row);
+      });
+      feed.appendChild(list);
+      return;
+    }
+
+    const isGlobal = memoriesScope === 'all';
+    document.getElementById('memories-modal-title').textContent = isGlobal
+      ? 'Memories · All Topics & Years'
+      : `Memories · ${year} (${topic.name})`;
+
+    const topicList = isGlobal ? state.topics : [topic];
+    const candidates = [];
+
+    topicList.forEach(t => {
+      const tEntries = state.entries[t.id] || {};
+      const optMap = {};
+      t.options.forEach(o => { optMap[o.id] = o; });
+
+      // Collect relevant years for this topic
+      const yearsSet = new Set();
+      if (isGlobal) {
+        Object.keys(tEntries).forEach(yStr => yearsSet.add(Number(yStr)));
+        const tPrefix = `${t.id}|`;
+        PhotoVault.keys.forEach(k => {
+          if (k.startsWith(tPrefix)) {
+            const parts = k.split('|');
+            if (parts[1]) yearsSet.add(Number(parts[1]));
+          }
+        });
+      } else {
+        yearsSet.add(year);
+      }
+
+      yearsSet.forEach(yNum => {
+        if (!Number.isFinite(yNum)) return;
+        const yearData = tEntries[yNum] || {};
+        const dateKeys = new Set();
+        Object.entries(yearData).forEach(([dk, e]) => {
+          if ((e.note && e.note.trim()) || (e.highlight && e.highlight.trim()) || (e.creator && e.creator.trim()) || (e.coverUrl && e.coverUrl.trim())) dateKeys.add(dk);
+        });
+        const prefix = `${t.id}|${yNum}|`;
+        PhotoVault.keys.forEach(k => { if (k.startsWith(prefix)) dateKeys.add(k.slice(prefix.length)); });
+
+        dateKeys.forEach(dk => {
+          const entry = yearData[dk] || { colors: [], note: '', highlight: '', creator: '', coverUrl: '' };
+          const pKey = photoKey(t.id, yNum, dk);
+          const hasVaultPhoto = PhotoVault.keys.has(pKey);
+          const hasCover = hasVaultPhoto || Boolean(entry.coverUrl);
+          const hasText = Boolean((entry.note && entry.note.trim()) || (entry.highlight && entry.highlight.trim()) || (entry.creator && entry.creator.trim()));
+
+          if (memoriesFilter === 'photos' && !hasCover) return;
+          if (memoriesFilter === 'notes' && !hasText) return;
+
+          const { monthIndex, day } = parseDateKey(dk);
+          const dateStr = `${MONTHS_ABBR[monthIndex]} ${day}, ${yNum}`;
+          const labels = (entry.colors || []).map(id => optMap[id] && optMap[id].label).filter(Boolean).join(' ');
+
+          if (query) {
+            const hay = `${t.name} ${dateStr} ${entry.highlight || ''} ${entry.creator || ''} ${entry.note || ''} ${labels}`.toLowerCase();
+            if (!hay.includes(query)) return;
+          }
+          candidates.push({
+            sortKey: `${yNum}-${dk}`,
+            topic: t,
+            optMap,
+            year: yNum,
+            dk,
+            monthIndex,
+            day,
+            dateStr,
+            entry,
+            pKey,
+            hasVaultPhoto,
+            labels
+          });
+        });
+      });
+    });
+
+    candidates.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+
+    const photos = await Promise.all(
+      candidates.map(c => (c.hasVaultPhoto ? PhotoVault.get(c.pKey) : Promise.resolve(c.entry.coverUrl || null)))
+    );
+    if (seq !== memoriesRenderSeq) return;
+
+    const items = candidates.map((c, idx) => ({ ...c, photoUrl: photos[idx] }));
+
+    feed.innerHTML = '';
+    if (!items.length) {
+      feed.innerHTML = `<div class="empty-state">No memories match yet.<br/>Tap any day on the grid to log a title, note, cover art, or Photo of the Day.</div>`;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    if (!query && memoriesFilter === 'all') {
+      const fbEl = buildFlashbackCardElement(findFlashbackMemory());
+      if (fbEl) frag.appendChild(fbEl);
+    }
+    items.forEach(item => {
+      const t = item.topic;
+      const tMeta = MEDIA_META[t.mediaType || 'none'] || MEDIA_META.none;
+      const card = document.createElement('div');
+      card.className = 'memory-item';
+      const primaryOptId = (item.entry.colors || [])[0];
+      const primaryOpt = primaryOptId ? item.optMap[primaryOptId] : null;
+      const rating = primaryOpt ? getOptionRating(t, primaryOptId) : null;
+
+      let statusHtml = '';
+      if (isMediaTopic(t) && primaryOpt && rating !== null) {
+        const memBg = getOptionColor(t, primaryOpt);
+        statusHtml = `<span class="star-pill" style="background:${memBg};color:${contrastTextColor(memBg)};">${formatStars(rating)} ${rating}/5</span>`;
+      } else {
+        const dotsHtml = (item.entry.colors || [])
+          .map(id => item.optMap[id])
+          .filter(Boolean)
+          .map(o => `<span class="legend-swatch" style="background:${getOptionColor(t, o)};width:9px;height:9px;"></span>`)
+          .join('');
+        statusHtml = `${dotsHtml}${item.labels ? `<span style="color:var(--muted);font-weight:500;font-size:0.74rem;">${escapeHtml(item.labels)}</span>` : ''}`;
+      }
+
+      const topicDotCol = t.options[0] ? getOptionColor(t, t.options[0]) : '#e5b368';
+      const topicPillHtml = isGlobal
+        ? `<span class="memory-topic-pill"><span class="legend-swatch" style="background:${topicDotCol};width:7px;height:7px;"></span>${escapeHtml(t.name)}</span>`
+        : '';
+
+      const body = document.createElement('div');
+      body.className = 'memory-body';
+      body.innerHTML = `
+        <div class="memory-head">
+          <span class="memory-date">${topicPillHtml}${escapeHtml(item.dateStr)} ${statusHtml}</span>
+          <button type="button" class="text-link">Edit</button>
+        </div>
+        ${item.entry.highlight ? `<div class="memory-highlight">★ ${escapeHtml(item.entry.highlight)}${item.entry.creator ? ` · ${escapeHtml(item.entry.creator)}` : ''}</div>` : ''}
+        ${item.entry.note ? `<p class="memory-note">${escapeHtml(item.entry.note)}</p>` : ''}
+      `;
+      body.querySelector('.text-link').onclick = () => {
+        closeModal('memories-modal');
+        if (state.activeTopicId !== t.id || state.currentYear !== item.year) {
+          state.activeTopicId = t.id;
+          state.currentYear = item.year;
+          saveState();
+          render();
+        }
+        openDayModal(item.year, item.monthIndex, item.day);
+      };
+      card.appendChild(body);
+
+      if (item.photoUrl) {
+        const img = document.createElement('img');
+        img.className = 'memory-photo' + (tMeta.portrait ? ' poster-ratio' : '');
+        img.src = item.photoUrl;
+        img.alt = item.entry.highlight || item.dateStr;
+        img.onclick = () => openLightbox(item.photoUrl);
+        card.appendChild(img);
+      }
+      frag.appendChild(card);
+    });
+    feed.appendChild(frag);
+  }
+
+  document.getElementById('memories-btn').onclick = () => openMemoriesWithFilter('all');
+  document.getElementById('memories-search').oninput = () => renderMemoriesFeed();
+  document.getElementById('memories-scope-topic').onclick = () => {
+    memoriesScope = 'topic';
+    syncMemoriesScopeUI();
+    renderMemoriesFeed();
+  };
+  document.getElementById('memories-scope-all').onclick = () => {
+    memoriesScope = 'all';
+    syncMemoriesScopeUI();
+    renderMemoriesFeed();
+  };
+  document.querySelectorAll('#memories-filters .filter-chip').forEach(btn => {
+    btn.onclick = () => {
+      memoriesFilter = btn.dataset.filter;
+      document.querySelectorAll('#memories-filters .filter-chip').forEach(b => b.classList.toggle('active', b === btn));
+      syncMemoriesScopeUI();
+      renderMemoriesFeed();
+    };
+  });
+
+  // =========================================================
+  // HIGH-DPI SHAREABLE POSTER STUDIO (with Monthly Soundtrack!)
+  // =========================================================
+  function populatePosterMonthSelect() {
+    const sel = document.getElementById('poster-month-select');
+    sel.innerHTML = '';
+    const nowMonth = new Date().getMonth();
+    FULL_MONTHS.forEach((m, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = m;
+      if (i === nowMonth) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
+
+  function updatePosterSongStrip() {
+    const scope = document.getElementById('poster-scope').value;
+    const strip = document.getElementById('poster-song-strip');
+    if (scope !== 'month') { strip.style.display = 'none'; return; }
+    strip.style.display = 'flex';
+    const monthIdx = Number(document.getElementById('poster-month-select').value || 0);
+    const song = getMonthlySong(state.currentYear, monthIdx);
+    const sum = document.getElementById('poster-song-summary');
+    const btn = document.getElementById('poster-edit-song-btn');
+    if (song) {
+      const plat = detectMusicPlatform(song.url);
+      sum.textContent = `♫ ${song.title}${song.artist ? ' — ' + song.artist : ''} (${plat.label})`;
+      btn.textContent = 'Edit Song';
+    } else {
+      sum.textContent = `♫ No Song of the Month set for ${FULL_MONTHS[monthIdx]}`;
+      btn.textContent = 'Set Song';
+    }
+  }
+
+  function fillRoundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+    else ctx.rect(x, y, w, h);
+    ctx.fill();
+  }
+
+  function loadDataUrlImage(dataUrl) {
+    return new Promise((resolve) => {
+      if (!dataUrl || !dataUrl.startsWith('data:image/')) return resolve(null);
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    });
+  }
+
+  function drawPosterCell(ctx, x, y, w, h, colors, theme, pixelStyle) {
+    if (pixelStyle === 'circle') {
+      if (colors.length === 0) {
+        ctx.fillStyle = theme.empty;
+        ctx.beginPath();
+        ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) * 0.39, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (colors.length === 1) {
+        ctx.fillStyle = colors[0];
+        ctx.beginPath();
+        ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) * 0.41, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        drawPosterMultiDots(ctx, x, y, w, h, colors);
+      }
+      return;
+    }
+
+    const r = pixelStyle === 'square' ? 0 : Math.min(w, h) * 0.28;
+    ctx.fillStyle = colors.length === 1 ? colors[0] : theme.empty;
+    fillRoundRect(ctx, x, y, w, h, r);
+    if (colors.length > 1) drawPosterMultiDots(ctx, x, y, w, h, colors);
+  }
+
+  function drawPosterMultiDots(ctx, x, y, w, h, colors) {
+    const n = Math.min(colors.length, 9);
+    const cols = n === 4 ? 2 : (n <= 3 ? n : 3);
+    const rows = Math.ceil(n / cols);
+    const rad = Math.max(2.5, Math.min(w / (cols * 2.5), h / (rows * 2.5)));
+    const gap = rad * 0.75;
+    const totalW = cols * rad * 2 + (cols - 1) * gap;
+    const totalH = rows * rad * 2 + (rows - 1) * gap;
+    const startX = x + (w - totalW) / 2 + rad;
+    const startY = y + (h - totalH) / 2 + rad;
+    for (let i = 0; i < n; i++) {
+      ctx.fillStyle = colors[i];
+      ctx.beginPath();
+      ctx.arc(startX + (i % cols) * (rad * 2 + gap), startY + Math.floor(i / cols) * (rad * 2 + gap), rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  async function renderPosterCanvas() {
+    const topic = getActiveTopic();
+    const year = state.currentYear;
+    const theme = getActiveTheme();
+    const pixelStyle = state.prefs.pixelStyle;
+    const stats = computeStats(topic, year);
+
+    const format = document.getElementById('poster-format').value;
+    const scope = document.getElementById('poster-scope').value;
+    const monthIdx = Number(document.getElementById('poster-month-select').value || 0);
+    const monthlySong = scope === 'month' ? getMonthlySong(year, monthIdx) : null;
+    const partnerForPoster = scope === 'partner'
+      ? (getActivePartner() || state.partners.find(p => p.year === year) || state.partners[0] || null)
+      : null;
+    const partnerMetrics = partnerForPoster ? computePartnerMetrics(topic, year, partnerForPoster) : null;
+    const titleVal = (document.getElementById('poster-title-input').value || '').trim()
+      || (scope === 'partner' && partnerForPoster
+        ? `${state.prefs.displayName || 'You'} + ${partnerForPoster.name} · ${year}`
+        : (scope === 'year' ? `${year} · ${topic.name}` : `${FULL_MONTHS[monthIdx]} ${year}`));
+
+    const W = 1080;
+    const H = format === 'story' ? 1920 : 1080;
+    const canvas = document.getElementById('poster-canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const font = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const pad = format === 'story' ? 76 : 52;
+    const topY = format === 'story' ? 110 : 54;
+
+    // 2x2 Brand Mark
+    const bm = 46;
+    ctx.fillStyle = theme.surface;
+    fillRoundRect(ctx, pad, topY, bm, bm, 12);
+    const logoColors = ['#34b388', '#e5b368', '#e07a5f', '#9d7cd8'];
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = logoColors[i];
+      fillRoundRect(ctx, pad + 9 + (i % 2) * 16, topY + 9 + Math.floor(i / 2) * 16, 12, 12, 3.5);
+    }
+
+    ctx.fillStyle = theme.text;
+    ctx.font = `800 ${format === 'story' ? 48 : 36}px ${font}`;
+    ctx.textBaseline = 'top';
+    ctx.fillText(titleVal.slice(0, 32), pad + bm + 20, topY - 2);
+
+    ctx.fillStyle = theme.muted;
+    ctx.font = `600 ${format === 'story' ? 24 : 19}px ${font}`;
+    const subText = scope === 'partner' && partnerForPoster && partnerMetrics
+      ? `${partnerMetrics.vibeMatch !== null ? `${partnerMetrics.vibeMatch}% Vibe Match` : 'Shared Mosaic'}  ·  ${partnerMetrics.sharedStreak}d Shared Streak  ·  ${partnerMetrics.overlapDays} Overlapping Days`
+      : (scope === 'collage'
+      ? (() => {
+          const sItems = collectShelfItems(topic, year);
+          const rated = sItems.filter(it => it.rating !== null);
+          const avg = rated.length ? (rated.reduce((a, b) => a + b.rating, 0) / rated.length).toFixed(1) : null;
+          const mMeta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+          return `${sItems.length} ${sItems.length === 1 ? mMeta.nounSingle : mMeta.nounPlural}${avg ? `  ·  ${avg} ★ Avg` : ''}  ·  ${year} Shelf`;
+        })()
+      : (scope === 'year'
+        ? `${pluralDays(stats.totalLoggedDays)} logged  ·  ${stats.bestStreak}d best streak  ·  ${Math.round((stats.totalLoggedDays / stats.totalPossibleDays) * 100)}% of ${year}`
+        : `${topic.name}  ·  ${pluralDays(stats.monthlyCounts[monthIdx])} logged in ${FULL_MONTHS[monthIdx]}`));
+    ctx.fillText(subText, pad + bm + 20, topY + (format === 'story' ? 54 : 42));
+
+    const optMap = {};
+    topic.options.forEach(o => { optMap[o.id] = getOptionColor(topic, o); });
+
+    const cardTop = topY + (format === 'story' ? 116 : 86);
+    const songCardH = monthlySong ? (format === 'story' ? 148 : 112) : 0;
+    const songGap = monthlySong ? (format === 'story' ? 28 : 18) : 0;
+    const footerH = (format === 'story' ? 215 : 132) + songCardH + songGap;
+    const cardH = H - cardTop - footerH;
+    const cardW = W - pad * 2;
+
+    ctx.fillStyle = theme.surface;
+    fillRoundRect(ctx, pad, cardTop, cardW, cardH, 28);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    if (scope === 'collage') {
+      const mMeta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+      const shelfItems = collectShelfItems(topic, year).slice(0, format === 'story' ? 12 : 8);
+      const innerPad = 36;
+      const availW = cardW - innerPad * 2;
+      const availH = cardH - innerPad * 2;
+      if (!shelfItems.length) {
+        ctx.fillStyle = theme.muted;
+        ctx.font = `700 28px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(`Log some ${topic.name} covers to build your ${year} collage!`, pad + cardW / 2, cardTop + cardH / 2 - 14);
+        ctx.textAlign = 'left';
+      } else {
+        const cols = shelfItems.length <= 2 ? shelfItems.length : (shelfItems.length <= 4 ? 2 : (format === 'story' ? 3 : 4));
+        const rows = Math.ceil(shelfItems.length / cols);
+        const gap = 22;
+        const captionH = 54;
+        const maxTileW = (availW - gap * (cols - 1)) / cols;
+        const maxTileH = (availH - gap * (rows - 1)) / rows - captionH;
+        const aspect = mMeta.portrait ? (2 / 3) : 1;
+        let coverW = maxTileW;
+        let coverH = coverW / aspect;
+        if (coverH > maxTileH) { coverH = maxTileH; coverW = coverH * aspect; }
+        const tileH = coverH + captionH;
+        const totalW = cols * coverW + (cols - 1) * gap;
+        const totalH = rows * tileH + (rows - 1) * gap;
+        const startX = pad + (cardW - totalW) / 2;
+        const startY = cardTop + (cardH - totalH) / 2;
+
+        for (let i = 0; i < shelfItems.length; i++) {
+          const item = shelfItems[i];
+          const col = i % cols;
+          const row = Math.floor(i / cols);
+          const x = startX + col * (coverW + gap);
+          const y = startY + row * (tileH + gap);
+
+          const cached = item.photoKey ? await PhotoVault.get(item.photoKey) : null;
+          const img = await loadDataUrlImage(cached);
+          if (img) {
+            ctx.save();
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(x, y, coverW, coverH, 16);
+            else ctx.rect(x, y, coverW, coverH);
+            ctx.clip();
+            // Cover crop
+            const ir = img.width / img.height;
+            const cr = coverW / coverH;
+            let sx = 0, sy = 0, sw = img.width, sh = img.height;
+            if (ir > cr) { sw = img.height * cr; sx = (img.width - sw) / 2; }
+            else { sh = img.width / cr; sy = (img.height - sh) / 2; }
+            ctx.drawImage(img, sx, sy, sw, sh, x, y, coverW, coverH);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = theme.surface2;
+            fillRoundRect(ctx, x, y, coverW, coverH, 16);
+            ctx.fillStyle = theme.text;
+            ctx.font = `700 22px ${font}`;
+            ctx.textAlign = 'center';
+            ctx.fillText(item.title.slice(0, 16), x + coverW / 2, y + coverH / 2 - 12);
+            ctx.textAlign = 'left';
+          }
+
+          // Rating badge on cover top-right
+          if (item.opt) {
+            const bTxt = item.rating ? `★ ${item.rating}/5` : item.opt.label.slice(0, 7);
+            ctx.font = `800 18px ${font}`;
+            const bw = ctx.measureText(bTxt).width + 20;
+            const bh = 30;
+            const pBadgeBg = getOptionColor(topic, item.opt);
+            ctx.fillStyle = pBadgeBg;
+            fillRoundRect(ctx, x + coverW - bw - 10, y + 10, bw, bh, 15);
+            ctx.fillStyle = contrastTextColor(pBadgeBg);
+            ctx.textAlign = 'center';
+            ctx.fillText(bTxt, x + coverW - bw / 2 - 10, y + 16);
+            ctx.textAlign = 'left';
+          }
+
+          // Title + Date caption below cover
+          ctx.fillStyle = theme.text;
+          ctx.font = `700 20px ${font}`;
+          ctx.fillText(item.title.slice(0, 20), x + 2, y + coverH + 10);
+          ctx.fillStyle = theme.muted;
+          ctx.font = `600 16px ${font}`;
+          const capSub = item.creator ? item.creator.slice(0, 22) : formatDateSpan(item.firstDateKey, item.latestDateKey);
+          ctx.fillText(capSub, x + 2, y + coverH + 34);
+        }
+      }
+    } else if (scope === 'partner' && partnerForPoster) {
+      // Side-by-side Split Partner Vibe Match Mosaic (Left: You · Right: Partner)
+      const innerPadX = format === 'story' ? 42 : 34;
+      const innerPadY = format === 'story' ? 38 : 26;
+      const badgeStripH = format === 'story' ? 68 : 52;
+      const headerH = 38;
+      const dayLblW = 36;
+
+      // Top Vibe Match Highlight Pill inside the poster card
+      const myName = (state.prefs.displayName || 'You').trim() || 'You';
+      const vibeTxt = partnerMetrics && partnerMetrics.vibeMatch !== null
+        ? `${partnerMetrics.vibeMatch}% VIBE MATCH   ·   ${partnerMetrics.sharedStreak}d SHARED STREAK`
+        : `${myName.toUpperCase()}  +  ${partnerForPoster.name.toUpperCase()}`;
+      ctx.fillStyle = theme.surface2;
+      fillRoundRect(ctx, pad + innerPadX, cardTop + innerPadY, cardW - innerPadX * 2, badgeStripH, 16);
+      ctx.fillStyle = theme.accent;
+      ctx.font = `800 ${format === 'story' ? 24 : 19}px ${font}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(vibeTxt, pad + cardW / 2, cardTop + innerPadY + (format === 'story' ? 20 : 16));
+
+      const gridTop = cardTop + innerPadY + badgeStripH + 18;
+      const availW = cardW - innerPadX * 2 - dayLblW;
+      const availH = (cardTop + cardH - innerPadY) - gridTop - headerH;
+      const gapX = format === 'story' ? 10 : 8;
+      const gapY = format === 'story' ? 9 : 6;
+      const cellW = (availW - gapX * 11) / 12;
+      const cellH = Math.min((availH - gapY * 30) / 31, cellW * 1.15);
+      const totalGridH = cellH * 31 + gapY * 30;
+      const startX = pad + innerPadX + dayLblW;
+      const startY = gridTop + headerH + (availH - totalGridH) / 2;
+
+      ctx.fillStyle = theme.muted;
+      ctx.font = `700 ${format === 'story' ? 21 : 17}px ${font}`;
+      ctx.textAlign = 'center';
+      for (let m = 0; m < 12; m++) {
+        ctx.fillText(MONTHS_ABBR[m], startX + m * (cellW + gapX) + cellW / 2, gridTop + 4);
+      }
+
+      const r = pixelStyle === 'square' ? 0 : Math.min(cellW, cellH) * 0.24;
+      for (let d = 1; d <= 31; d++) {
+        const y = startY + (d - 1) * (cellH + gapY);
+        if (d === 1 || d % 5 === 0 || d === 31) {
+          ctx.fillStyle = theme.muted;
+          ctx.font = `700 ${format === 'story' ? 17 : 13}px ${font}`;
+          ctx.textAlign = 'right';
+          ctx.fillText(String(d), startX - 10, y + cellH * 0.16);
+        }
+        for (let m = 0; m < 12; m++) {
+          const x = startX + m * (cellW + gapX);
+          if (!isValidDate(year, m, d)) continue;
+          const dk = formatDateKey(m, d);
+          const myEntry = getEntry(topic.id, year, dk);
+          const myCols = (myEntry.colors || []).map(cid => optMap[cid]).filter(Boolean);
+          const pIdxs = (partnerForPoster.days && partnerForPoster.days[dk]) || [];
+          const pOpt = pIdxs.length ? partnerForPoster.options[pIdxs[0]] : null;
+          const leftCol = myCols.length ? myCols[0] : theme.empty;
+          const rightCol = pOpt ? pOpt.color : theme.empty;
+
+          if (pixelStyle === 'circle') {
+            const rad = Math.min(cellW / 4.4, cellH / 2.3);
+            const cy = y + cellH / 2;
+            ctx.fillStyle = leftCol;
+            ctx.beginPath(); ctx.arc(x + cellW * 0.31, cy, rad, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = rightCol;
+            ctx.beginPath(); ctx.arc(x + cellW * 0.69, cy, rad, 0, Math.PI * 2); ctx.fill();
+          } else {
+            ctx.save();
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(x, y, cellW, cellH, r);
+            else ctx.rect(x, y, cellW, cellH);
+            ctx.clip();
+            ctx.fillStyle = leftCol;
+            ctx.fillRect(x, y, cellW / 2, cellH);
+            ctx.fillStyle = rightCol;
+            ctx.fillRect(x + cellW / 2, y, cellW / 2 + 1, cellH);
+            ctx.fillStyle = theme.bg;
+            ctx.fillRect(x + cellW / 2 - 0.75, y, 1.5, cellH);
+            ctx.restore();
+          }
+        }
+      }
+      ctx.textAlign = 'left';
+    } else if (scope === 'year') {
+      const innerPadX = 44, innerPadY = 38, dayColW = 42, headerH = 36;
+      const gridW = cardW - innerPadX * 2 - dayColW;
+      const gridH = cardH - innerPadY * 2 - headerH;
+      const gapX = 10, gapY = format === 'story' ? 8 : 5;
+      const cellW = (gridW - gapX * 11) / 12;
+      const cellH = (gridH - gapY * 30) / 31;
+      const startX = pad + innerPadX + dayColW;
+      const startY = cardTop + innerPadY + headerH;
+
+      ctx.fillStyle = theme.muted;
+      ctx.font = `700 ${format === 'story' ? 22 : 18}px ${font}`;
+      ctx.textAlign = 'center';
+      for (let m = 0; m < 12; m++) {
+        ctx.fillText(MONTHS_ABBR[m], startX + m * (cellW + gapX) + cellW / 2, cardTop + innerPadY + 2);
+      }
+
+      for (let d = 1; d <= 31; d++) {
+        const y = startY + (d - 1) * (cellH + gapY);
+        if (d === 1 || d % 5 === 0 || d === 31) {
+          ctx.fillStyle = theme.muted;
+          ctx.font = `700 ${format === 'story' ? 18 : 14}px ${font}`;
+          ctx.textAlign = 'right';
+          ctx.fillText(String(d), startX - 12, y + cellH * 0.18);
+        }
+        for (let m = 0; m < 12; m++) {
+          const x = startX + m * (cellW + gapX);
+          if (!isValidDate(year, m, d)) continue;
+          const entry = getEntry(topic.id, year, formatDateKey(m, d));
+          const cols = (entry.colors || []).map(cid => optMap[cid]).filter(Boolean);
+          drawPosterCell(ctx, x, y, cellW, cellH, cols, theme, pixelStyle);
+        }
+      }
+      ctx.textAlign = 'left';
+    } else {
+      const innerPad = format === 'story' ? 48 : 36;
+      const headerH = 44;
+      const firstDow = new Date(year, monthIdx, 1).getDay();
+      const totalDays = new Date(year, monthIdx + 1, 0).getDate();
+      const totalRows = Math.ceil((firstDow + totalDays) / 7);
+      const availW = cardW - innerPad * 2;
+      const availH = cardH - innerPad * 2 - headerH;
+      const gap = format === 'story' ? 16 : 12;
+      const cellSize = Math.min((availW - gap * 6) / 7, (availH - gap * (totalRows - 1)) / totalRows);
+      const blockW = cellSize * 7 + gap * 6;
+      const blockH = cellSize * totalRows + gap * (totalRows - 1);
+      const startX = pad + (cardW - blockW) / 2;
+      const startY = cardTop + innerPad + headerH + (availH - blockH) / 2;
+
+      ctx.fillStyle = theme.muted;
+      ctx.font = `700 ${format === 'story' ? 24 : 20}px ${font}`;
+      ctx.textAlign = 'center';
+      for (let c = 0; c < 7; c++) {
+        ctx.fillText(WEEKDAYS[c], startX + c * (cellSize + gap) + cellSize / 2, cardTop + innerPad);
+      }
+
+      for (let d = 1; d <= totalDays; d++) {
+        const slot = firstDow + d - 1;
+        const x = startX + (slot % 7) * (cellSize + gap);
+        const y = startY + Math.floor(slot / 7) * (cellSize + gap);
+        const entry = getEntry(topic.id, year, formatDateKey(monthIdx, d));
+        const cols = (entry.colors || []).map(cid => optMap[cid]).filter(Boolean);
+        drawPosterCell(ctx, x, y, cellSize, cellSize, cols, theme, pixelStyle);
+
+        ctx.fillStyle = cols.length === 1 ? contrastTextColor(cols[0]) : theme.muted;
+        ctx.globalAlpha = cols.length === 1 ? 0.92 : 0.72;
+        ctx.font = `700 ${Math.round(cellSize * 0.2)}px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(d), x + cellSize / 2, y + (cols.length > 1 ? 6 : cellSize / 2 - cellSize * 0.11));
+        ctx.globalAlpha = 1;
+      }
+      ctx.textAlign = 'left';
+    }
+
+    // Song of the Month Banner on Monthly Wrap-Up Poster
+    let nextY = cardTop + cardH + (format === 'story' ? 28 : 18);
+    if (monthlySong) {
+      ctx.fillStyle = theme.surface;
+      fillRoundRect(ctx, pad, nextY, cardW, songCardH, 22);
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const artSize = songCardH - 28;
+      const artX = pad + 18;
+      const artY = nextY + 14;
+      const aKey = songArtKey(year, monthIdx);
+      const cachedArt = PhotoVault.keys.has(aKey) ? await PhotoVault.get(aKey) : null;
+      const artImg = await loadDataUrlImage(cachedArt);
+
+      if (artImg) {
+        ctx.save();
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(artX, artY, artSize, artSize, 14);
+        else ctx.rect(artX, artY, artSize, artSize);
+        ctx.clip();
+        ctx.drawImage(artImg, artX, artY, artSize, artSize);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = theme.surface2;
+        fillRoundRect(ctx, artX, artY, artSize, artSize, 14);
+        ctx.fillStyle = theme.accent;
+        ctx.font = `800 ${Math.round(artSize * 0.45)}px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('♫', artX + artSize / 2, artY + artSize * 0.25);
+        ctx.textAlign = 'left';
+      }
+
+      const tx = artX + artSize + 22;
+      const plat = detectMusicPlatform(monthlySong.url);
+      ctx.fillStyle = theme.accent;
+      ctx.font = `800 ${format === 'story' ? 18 : 15}px ${font}`;
+      ctx.fillText(`♫  SONG OF ${FULL_MONTHS[monthIdx].toUpperCase()}`, tx, nextY + (format === 'story' ? 22 : 16));
+
+      ctx.fillStyle = theme.text;
+      ctx.font = `800 ${format === 'story' ? 32 : 25}px ${font}`;
+      ctx.fillText((monthlySong.title || '').slice(0, 34), tx, nextY + (format === 'story' ? 52 : 40));
+
+      ctx.fillStyle = theme.muted;
+      ctx.font = `600 ${format === 'story' ? 22 : 18}px ${font}`;
+      ctx.fillText((monthlySong.artist || plat.label).slice(0, 38), tx, nextY + (format === 'story' ? 94 : 72));
+
+      // Platform Pill on right
+      const pillLabel = plat.label;
+      ctx.font = `700 ${format === 'story' ? 18 : 15}px ${font}`;
+      const pw = ctx.measureText(pillLabel).width + 32;
+      const ph = format === 'story' ? 36 : 30;
+      const px = pad + cardW - pw - 22;
+      const py = nextY + (songCardH - ph) / 2;
+      ctx.fillStyle = plat.color || theme.accent;
+      fillRoundRect(ctx, px, py, pw, ph, ph / 2);
+      ctx.fillStyle = plat.color ? plat.text : theme.bg;
+      ctx.textAlign = 'center';
+      ctx.fillText(pillLabel, px + pw / 2, py + (format === 'story' ? 8 : 6));
+      ctx.textAlign = 'left';
+
+      nextY += songCardH + (format === 'story' ? 26 : 16);
+    }
+
+    // Legend Strip (uses scope-accurate counts: month counts for Single Month, shelf counts for Collage, year counts for Full Year!)
+    const legendCounts = {};
+    topic.options.forEach(o => { legendCounts[o.id] = 0; });
+    if (scope === 'month') {
+      const totalDaysM = new Date(year, monthIdx + 1, 0).getDate();
+      for (let d = 1; d <= totalDaysM; d++) {
+        const e = getEntry(topic.id, year, formatDateKey(monthIdx, d));
+        (e.colors || []).forEach(cid => { if (legendCounts[cid] !== undefined) legendCounts[cid]++; });
+      }
+    } else if (scope === 'collage') {
+      collectShelfItems(topic, year).forEach(it => {
+        if (it.optId && legendCounts[it.optId] !== undefined) legendCounts[it.optId]++;
+      });
+    } else {
+      topic.options.forEach(o => { legendCounts[o.id] = stats.counts[o.id] || 0; });
+    }
+
+    let lx = pad;
+    let ly = nextY;
+    ctx.font = `600 ${format === 'story' ? 22 : 18}px ${font}`;
+    topic.options.forEach(opt => {
+      const txt = `${opt.label} (${legendCounts[opt.id] || 0})`;
+      const tw = ctx.measureText(txt).width + 40;
+      if (lx + tw > W - pad) { lx = pad; ly += format === 'story' ? 36 : 28; }
+      ctx.fillStyle = getOptionColor(topic, opt);
+      ctx.beginPath();
+      ctx.arc(lx + 8, ly + 10, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = theme.text;
+      ctx.fillText(txt, lx + 24, ly);
+      lx += tw + 12;
+    });
+
+    if (state.prefs.posterWatermark !== false) {
+      ctx.fillStyle = theme.muted;
+      ctx.font = `700 ${format === 'story' ? 18 : 15}px ${font}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(`MADE WITH HUELET  ·  ${year}  ·  100% OFFLINE`, W / 2, H - (format === 'story' ? 48 : 30));
+      ctx.textAlign = 'left';
+    }
+  }
+
+  let posterTitleEditedByUser = false;
+
+  function defaultPosterTitle(topic) {
+    const scope = document.getElementById('poster-scope').value;
+    const monthIdx = Number(document.getElementById('poster-month-select').value || 0);
+    if (scope === 'partner') {
+      const p = getActivePartner() || state.partners.find(sp => sp.year === state.currentYear) || state.partners[0];
+      const me = (state.prefs.displayName || 'You').trim() || 'You';
+      return p ? `${me} + ${p.name} · ${state.currentYear}` : `${state.currentYear} · Partner Match`;
+    }
+    if (scope === 'month') return `${FULL_MONTHS[monthIdx]} ${state.currentYear} · ${topic.name}`;
+    return `${state.currentYear} · ${topic.name}`;
+  }
+
+  function openPosterStudio(opts = {}) {
+    populatePosterMonthSelect();
+    const topic = getActiveTopic();
+    const collageOpt = document.getElementById('poster-scope-collage');
+    const partnerOpt = document.getElementById('poster-scope-partner');
+    const scopeSel = document.getElementById('poster-scope');
+    const isMedia = isMediaTopic(topic);
+    const hasPartner = state.partners && state.partners.length > 0;
+
+    collageOpt.disabled = !isMedia;
+    collageOpt.style.display = isMedia ? '' : 'none';
+    partnerOpt.disabled = !hasPartner;
+    partnerOpt.style.display = hasPartner ? '' : 'none';
+
+    if (opts.scope) {
+      scopeSel.value = opts.scope;
+    } else if (getActivePartner()) {
+      scopeSel.value = 'partner';
+    } else if (isMedia && viewMode === 'shelf') {
+      scopeSel.value = 'collage';
+    } else if (!isMedia && scopeSel.value === 'collage') {
+      scopeSel.value = 'year';
+    } else if (!hasPartner && scopeSel.value === 'partner') {
+      scopeSel.value = 'year';
+    }
+
+    if (typeof opts.monthIndex === 'number') {
+      document.getElementById('poster-month-select').value = String(opts.monthIndex);
+    }
+
+    posterTitleEditedByUser = false;
+    clearTimelapsePreview();
+    document.getElementById('poster-title-input').value = defaultPosterTitle(topic);
+    document.getElementById('poster-watermark-check').checked = state.prefs.posterWatermark !== false;
+    document.getElementById('poster-month-row').style.display =
+      scopeSel.value === 'month' ? 'grid' : 'none';
+    updatePosterSongStrip();
+    openModal('poster-modal');
+    renderPosterCanvas();
+  }
+
+  document.getElementById('poster-btn').onclick = () => openPosterStudio();
+  document.getElementById('partner-share-poster-btn').onclick = () => openPosterStudio({ scope: 'partner' });
+
+  document.getElementById('poster-watermark-check').onchange = (e) => {
+    clearTimelapsePreview();
+    state.prefs.posterWatermark = e.target.checked;
+    saveState();
+    renderPosterCanvas();
+  };
+
+  document.getElementById('poster-edit-song-btn').onclick = () => {
+    const monthIdx = Number(document.getElementById('poster-month-select').value || 0);
+    openSongModal(state.currentYear, monthIdx, 'poster');
+  };
+
+  ['poster-format', 'poster-scope', 'poster-month-select'].forEach(id => {
+    document.getElementById(id).onchange = () => {
+      clearTimelapsePreview();
+      const scope = document.getElementById('poster-scope').value;
+      document.getElementById('poster-month-row').style.display = scope === 'month' ? 'grid' : 'none';
+      if (!posterTitleEditedByUser) {
+        document.getElementById('poster-title-input').value = defaultPosterTitle(getActiveTopic());
+      }
+      updatePosterSongStrip();
+      renderPosterCanvas();
+    };
+  });
+  document.getElementById('poster-title-input').oninput = () => {
+    clearTimelapsePreview();
+    posterTitleEditedByUser = true;
+    renderPosterCanvas();
+  };
+
+  function downloadPosterPng() {
+    const canvas = document.getElementById('poster-canvas');
+    const topic = getActiveTopic();
+    const slug = topic.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `huelet-${state.currentYear}-${slug}.png`;
+    a.click();
+    showToast('Poster PNG downloaded!');
+  }
+
+  // =========================================================
+  // ANIMATED TIMELAPSE VIDEO PREVIEW & EXPORT (100% Client-Side)
+  // =========================================================
+  let timelapseRecording = false;
+  let timelapsePreview = null;
+
+  function clearTimelapsePreview() {
+    const vid = document.getElementById('poster-video-preview');
+    const canvas = document.getElementById('poster-canvas');
+    const posterRow = document.getElementById('poster-actions-row');
+    const videoRow = document.getElementById('poster-video-actions-row');
+    if (vid) {
+      try { vid.pause(); } catch (e) {}
+      vid.removeAttribute('src');
+      vid.load();
+      vid.style.display = 'none';
+    }
+    if (canvas) canvas.style.display = 'block';
+    if (posterRow) posterRow.style.display = 'flex';
+    if (videoRow) videoRow.style.display = 'none';
+    if (timelapsePreview && timelapsePreview.url) {
+      URL.revokeObjectURL(timelapsePreview.url);
+    }
+    timelapsePreview = null;
+  }
+
+  function downloadTimelapseVideo() {
+    if (!timelapsePreview) return;
+    const a = document.createElement('a');
+    a.href = timelapsePreview.url;
+    a.download = timelapsePreview.fileName;
+    a.click();
+    showToast(`Timelapse video (.${timelapsePreview.ext}) saved!`);
+  }
+
+  async function exportTimelapseVideo() {
+    if (timelapseRecording) return;
+    clearTimelapsePreview();
+    const canvas = document.getElementById('poster-canvas');
+    if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
+      return showToast('Timelapse recording is not supported in this browser — use Save PNG');
+    }
+
+    const mimeCandidates = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+    if (!mimeType) return showToast('No supported video codec found — use Save PNG');
+
+    const btn = document.getElementById('poster-timelapse-btn');
+    const origText = btn.textContent;
+    timelapseRecording = true;
+    btn.disabled = true;
+
+    try {
+      const topic = getActiveTopic();
+      const year = state.currentYear;
+      const scope = document.getElementById('poster-scope').value;
+      const monthIdx = Number(document.getElementById('poster-month-select').value || 0);
+
+      // Collect chronological keys to animate
+      const yearData = (state.entries[topic.id] || {})[year] || {};
+      const validIds = new Set(topic.options.map(o => o.id));
+      const filledKeys = Object.keys(yearData)
+        .filter(dk => {
+          const cols = (yearData[dk].colors || []).filter(cid => validIds.has(cid));
+          if (!cols.length) return false;
+          if (scope === 'month') return parseDateKey(dk).monthIndex === monthIdx;
+          return true;
+        })
+        .sort();
+
+      // Snapshot real entries temporarily and progressively reveal them on the poster canvas!
+      const realYearData = (state.entries[topic.id] || {})[year] || {};
+      if (!state.entries[topic.id]) state.entries[topic.id] = {};
+
+      const stream = canvas.captureStream(30);
+      const chunks = [];
+      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4000000 });
+      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+      const stoppedPromise = new Promise(res => { recorder.onstop = res; });
+
+      recorder.start();
+
+      const paintFrames = Math.max(24, Math.min(72, filledKeys.length * 4 || 30));
+      const holdFrames = 24;
+      const totalFrames = paintFrames + holdFrames;
+
+      for (let f = 0; f <= totalFrames; f++) {
+        const progress = Math.min(1, f / paintFrames);
+        const revealCount = Math.round(progress * filledKeys.length);
+        const partial = {};
+        for (let i = 0; i < revealCount; i++) {
+          partial[filledKeys[i]] = realYearData[filledKeys[i]];
+        }
+        state.entries[topic.id][year] = partial;
+        await renderPosterCanvas();
+        btn.textContent = `Recording ${Math.round((f / totalFrames) * 100)}%`;
+        await new Promise(r => setTimeout(r, 42));
+      }
+
+      // Restore full data immediately before stopping recorder
+      state.entries[topic.id][year] = realYearData;
+      await renderPosterCanvas();
+      recorder.stop();
+      await stoppedPromise;
+
+      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+      const blob = new Blob(chunks, { type: mimeType });
+      const slug = topic.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const fileName = `huelet-${year}-${slug}-timelapse.${ext}`;
+      const url = URL.createObjectURL(blob);
+
+      // Show live looping video preview inside Poster Studio before saving/sharing!
+      timelapsePreview = { url, blob, fileName, ext, mimeType };
+      const vid = document.getElementById('poster-video-preview');
+      vid.src = url;
+      vid.style.display = 'block';
+      canvas.style.display = 'none';
+      document.getElementById('poster-actions-row').style.display = 'none';
+      document.getElementById('poster-video-actions-row').style.display = 'flex';
+      vid.play().catch(() => {});
+      showToast('Timelapse preview ready!');
+    } catch (err) {
+      showToast('Could not render timelapse video');
+      await renderPosterCanvas();
+    } finally {
+      timelapseRecording = false;
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  }
+
+  document.getElementById('poster-download-btn').onclick = downloadPosterPng;
+  document.getElementById('poster-timelapse-btn').onclick = exportTimelapseVideo;
+  document.getElementById('poster-video-back-btn').onclick = clearTimelapsePreview;
+  document.getElementById('poster-video-download-btn').onclick = downloadTimelapseVideo;
+  document.getElementById('poster-video-share-btn').onclick = async () => {
+    if (!timelapsePreview) return;
+    try {
+      const file = new File([timelapsePreview.blob], timelapsePreview.fileName, { type: timelapsePreview.mimeType });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: `My ${state.currentYear} on Huelet` });
+        return;
+      }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    downloadTimelapseVideo();
+  };
+  document.getElementById('poster-share-btn').onclick = async () => {
+    const canvas = document.getElementById('poster-canvas');
+    try {
+      const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+      const file = new File([blob], `huelet-${state.currentYear}.png`, { type: 'image/png' });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: `My ${state.currentYear} in Pixels` });
+        return;
+      }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    downloadPosterPng();
+  };
+
+  // =========================================================
+  // PARTNER SHARE & COMPARE MODAL
+  // =========================================================
+  let currentShareUrl = '';
+
+  async function refreshMyShareLink() {
+    const topic = getActiveTopic();
+    const name = document.getElementById('my-display-name').value;
+    state.prefs.displayName = name;
+    saveState();
+    const code = await encodePartnerSnapshot(topic, state.currentYear, name || 'Me');
+    currentShareUrl = `${location.origin}${location.pathname}#share=${code}`;
+    document.getElementById('my-share-link-box').textContent = currentShareUrl;
+  }
+
+  function renderSavedPartners() {
+    const list = document.getElementById('partner-saved-list');
+    list.innerHTML = '';
+    if (!state.partners.length) {
+      list.innerHTML = `<div class="empty-state" style="padding:16px;">No partner snapshots saved yet.<br/>Ask your partner to tap <strong>Partner → Share Your Year</strong> and text you their link.</div>`;
+      return;
+    }
+
+    const topic = getActiveTopic();
+    state.partners.forEach(p => {
+      const isAct = activePartnerId === p.id;
+      const pm = computePartnerMetrics(topic, state.currentYear, p);
+      const daysCount = Object.keys(p.days || {}).length;
+      const card = document.createElement('div');
+      card.className = 'partner-card' + (isAct ? ' active' : '');
+      card.innerHTML = `
+        <div class="partner-card-info">
+          <div class="partner-card-title">${escapeHtml(p.name)} · ${p.year} ${escapeHtml(p.topicName)}</div>
+          <div class="partner-card-sub">
+            ${pluralDays(daysCount)} logged${pm.vibeMatch !== null ? ` · <strong>${pm.vibeMatch}% match</strong> · ${pm.sharedStreak}d shared` : ''}
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button type="button" class="btn ${isAct ? 'btn-secondary' : 'btn-primary'}" style="padding:7px 10px;font-size:0.76rem;flex:none;">${isAct ? 'Active' : 'Compare'}</button>
+          <button type="button" class="icon-btn" style="width:32px;height:32px;" aria-label="Remove snapshot">✕</button>
+        </div>
+      `;
+      const [cmpBtn, delBtn] = card.querySelectorAll('button');
+      cmpBtn.onclick = () => {
+        if (isAct) activePartnerId = null;
+        else activatePartnerSnapshot(p);
+        closeModal('partner-modal');
+        render();
+        showToast(activePartnerId ? `Comparing with ${p.name}` : 'Exited compare mode');
+      };
+      delBtn.onclick = () => {
+        if (activePartnerId === p.id) activePartnerId = null;
+        state.partners = state.partners.filter(x => x.id !== p.id);
+        saveState();
+        renderSavedPartners();
+        render();
+      };
+      list.appendChild(card);
+    });
+  }
+
+  function setPartnerTab(tab) {
+    const isShare = tab === 'share';
+    document.getElementById('partner-tab-share').classList.toggle('active', isShare);
+    document.getElementById('partner-tab-compare').classList.toggle('active', !isShare);
+    document.getElementById('partner-share-pane').style.display = isShare ? 'block' : 'none';
+    document.getElementById('partner-compare-pane').style.display = isShare ? 'none' : 'block';
+    if (isShare) refreshMyShareLink();
+    else renderSavedPartners();
+  }
+
+  document.getElementById('partner-btn').onclick = () => {
+    document.getElementById('my-display-name').value = state.prefs.displayName || '';
+    setPartnerTab(activePartnerId ? 'compare' : 'share');
+    openModal('partner-modal');
+  };
+  document.getElementById('partner-tab-share').onclick = () => setPartnerTab('share');
+  document.getElementById('partner-tab-compare').onclick = () => setPartnerTab('compare');
+  document.getElementById('my-display-name').oninput = () => refreshMyShareLink();
+
+  document.getElementById('copy-share-link-btn').onclick = async () => {
+    await refreshMyShareLink();
+    try { await navigator.clipboard.writeText(currentShareUrl); showToast('Share link copied!'); }
+    catch (e) { showToast('Select & copy the link box above'); }
+  };
+
+  document.getElementById('native-share-link-btn').onclick = async () => {
+    await refreshMyShareLink();
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `${state.prefs.displayName || 'My'} ${state.currentYear} in Pixels`,
+          text: 'Compare your Year in Pixels with mine on Huelet!',
+          url: currentShareUrl
+        });
+        return;
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(currentShareUrl); showToast('Share link copied — paste in iMessage or WhatsApp!'); }
+    catch (e) { showToast('Link ready above'); }
+  };
+
+  function activatePartnerSnapshot(snap) {
+    activePartnerId = snap.id;
+    state.currentYear = snap.year;
+    viewMode = 'grid';
+    const match = state.topics.find(t => t.name.toLowerCase() === (snap.topicName || '').toLowerCase());
+    if (match) state.activeTopicId = match.id;
+    saveState();
+  }
+
+  document.getElementById('partner-import-btn').onclick = async () => {
+    const raw = document.getElementById('partner-import-input').value.trim();
+    if (!raw) return showToast('Paste a partner link or code first');
+    try {
+      const snap = await decodePartnerSnapshot(raw);
+      state.partners = state.partners.filter(
+        p => !(p.name.toLowerCase() === snap.name.toLowerCase() && p.year === snap.year && p.topicName === snap.topicName)
+      );
+      state.partners.unshift(snap);
+      activatePartnerSnapshot(snap);
+      document.getElementById('partner-import-input').value = '';
+      renderSavedPartners();
+      render();
+      closeModal('partner-modal');
+      showToast(`Comparing with ${snap.name}!`);
+    } catch (err) {
+      showToast('Could not decode snapshot link');
+    }
+  };
+
+  document.getElementById('exit-partner-compare').onclick = () => { activePartnerId = null; render(); };
+
+  async function checkIncomingShareHash() {
+    if (!location.hash || !location.hash.startsWith('#share=')) return;
+    const raw = location.hash;
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      const snap = await decodePartnerSnapshot(raw);
+      state.partners = state.partners.filter(
+        p => !(p.name.toLowerCase() === snap.name.toLowerCase() && p.year === snap.year && p.topicName === snap.topicName)
+      );
+      state.partners.unshift(snap);
+      activatePartnerSnapshot(snap);
+      render();
+      showToast(`Loaded ${snap.name}'s ${snap.year} ${snap.topicName} snapshot!`);
+    } catch (e) {}
+  }
+
+  // =========================================================
+  // APPEARANCE MODAL (Themes & Pixel Styles)
+  // =========================================================
+  let nonePreviewTimers = [];
+
+  function clearNonePreviewTimers() {
+    nonePreviewTimers.forEach(id => clearTimeout(id));
+    nonePreviewTimers = [];
+  }
+
+  function renderAppearanceModal() {
+    clearNonePreviewTimers();
+    const tGrid = document.getElementById('theme-grid');
+    tGrid.innerHTML = '';
+    THEMES.forEach(t => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'theme-card' + (state.prefs.theme === t.id ? ' active' : '');
+      btn.innerHTML = `
+        <div class="theme-preview" style="background:${t.bg};">
+          <div class="theme-preview-dots">${t.dots.map(c => `<span style="background:${c}"></span>`).join('')}</div>
+          <span style="width:13px;height:13px;border-radius:50%;background:${t.accent};display:block;flex-shrink:0;"></span>
+        </div>
+        <span class="theme-name">${t.name}</span>
+        <span class="theme-desc">${t.desc}</span>
+      `;
+      btn.onclick = () => {
+        state.prefs.theme = t.id;
+        saveState();
+        applyPreferences();
+        tGrid.querySelectorAll('.theme-card').forEach((el, idx) => {
+          el.classList.toggle('active', THEMES[idx].id === t.id);
+        });
+      };
+      tGrid.appendChild(btn);
+    });
+
+    const sGrid = document.getElementById('style-grid');
+    sGrid.innerHTML = '';
+    const sampleColors = ['#2ea87e', '#e5b368', '#e07a5f', '#9d7cd8'];
+    PIXEL_STYLES.forEach(p => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'style-card' + (state.prefs.pixelStyle === p.id ? ' active' : '');
+      btn.innerHTML = `
+        <div class="style-sample">${sampleColors.map(c => `<span style="background:${c};border-radius:${p.radius};"></span>`).join('')}</div>
+        <span>${p.name}</span>
+      `;
+      btn.onclick = () => {
+        state.prefs.pixelStyle = p.id;
+        saveState();
+        applyPreferences();
+        // Update active state in place so the animation preview pixels morph shape live!
+        sGrid.querySelectorAll('.style-card').forEach((el, idx) => {
+          el.classList.toggle('active', PIXEL_STYLES[idx].id === p.id);
+        });
+        renderGrid(getActiveTopic(), getActivePartner());
+      };
+      sGrid.appendChild(btn);
+    });
+
+    const aGrid = document.getElementById('anim-grid');
+    aGrid.innerHTML = '';
+    PIXEL_ANIMS.forEach(a => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'anim-card' + (state.prefs.pixelAnim === a.id ? ' active' : '');
+      btn.dataset.animId = a.id;
+      const dotClass = a.id === 'none' ? 'anim-demo-dot is-blank' : 'anim-demo-dot';
+      btn.innerHTML = `
+        <span class="${dotClass}"></span>
+        <span>${a.name}</span>
+      `;
+      btn.onclick = () => {
+        clearNonePreviewTimers();
+        hapticTap(10);
+        state.prefs.pixelAnim = a.id;
+        saveState();
+        applyPreferences();
+        aGrid.querySelectorAll('.anim-card').forEach((el) => {
+          const isTarget = el.dataset.animId === a.id;
+          el.classList.toggle('active', isTarget);
+          const d = el.querySelector('.anim-demo-dot');
+          if (!d) return;
+          d.classList.remove('pop', 'is-instant-fill');
+          if (el.dataset.animId === 'none') d.classList.add('is-blank');
+        });
+        const activeDot = btn.querySelector('.anim-demo-dot');
+        if (!activeDot) return;
+        if (a.id === 'none') {
+          // Demonstrate instant snap: blank -> immediately filled (0ms, no motion) -> blank
+          activeDot.classList.add('is-blank');
+          activeDot.classList.remove('is-instant-fill');
+          nonePreviewTimers.push(setTimeout(() => {
+            activeDot.classList.remove('is-blank');
+            activeDot.classList.add('is-instant-fill');
+          }, 150));
+          nonePreviewTimers.push(setTimeout(() => {
+            activeDot.classList.remove('is-instant-fill');
+            activeDot.classList.add('is-blank');
+          }, 1050));
+        } else {
+          activeDot.style.setProperty('--pop-color', 'var(--accent)');
+          void activeDot.offsetWidth;
+          activeDot.classList.add('pop');
+        }
+      };
+      aGrid.appendChild(btn);
+    });
+
+    const cbToggle = document.getElementById('colorblind-toggle');
+    if (cbToggle) {
+      cbToggle.checked = !!state.prefs.colorblind;
+      cbToggle.onchange = (e) => {
+        state.prefs.colorblind = e.target.checked;
+        saveState();
+        render();
+        showToast(state.prefs.colorblind ? 'Colorblind-Safe Palette enabled' : 'Standard colors restored');
+      };
+    }
+  }
+
+  document.getElementById('appearance-btn').onclick = () => { renderAppearanceModal(); openModal('appearance-modal'); };
+
+  // =========================================================
+  // 2-STEP FIRST-TIME WELCOME ONBOARDING (With 4-Day Kickstart)
+  // =========================================================
+  let onboardSelectedNames = new Set(['Mood', 'Daily Habits', 'Movies & TV', 'Books']);
+  let onboardKickstartMap = {}; // offset (0=today, 1=yesterday, 2, 3) -> optionId
+
+  function openOnboarding(isReplay = false) {
+    document.getElementById('onboard-step-1').style.display = 'block';
+    document.getElementById('onboard-step-2').style.display = 'none';
+    if (isReplay) {
+      onboardSelectedNames = new Set(state.topics.map(t => t.name));
+    } else {
+      onboardSelectedNames = new Set(['Mood', 'Daily Habits', 'Movies & TV', 'Books']);
+    }
+    onboardKickstartMap = {};
+    renderOnboardingStep1();
+    openModal('onboarding-modal');
+  }
+
+  function renderOnboardingStep1() {
+    const starterPresets = TOPIC_PRESETS.slice(0, 6);
+    const wrap = document.getElementById('onboard-topics');
+    wrap.innerHTML = '';
+    starterPresets.forEach(p => {
+      const isSel = onboardSelectedNames.has(p.name);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'onboard-topic-card' + (isSel ? ' selected' : '');
+      const c = (p.options[0] && p.options[0].color) || '#e5b368';
+      btn.innerHTML = `
+        <span style="display:inline-flex;align-items:center;gap:8px;font-size:0.83rem;font-weight:700;">
+          <span class="legend-swatch" style="background:${c}"></span>
+          <span>${escapeHtml(p.name)}</span>
+        </span>
+        <span style="font-weight:800;color:var(--accent);">${isSel ? '✓' : ''}</span>
+      `;
+      btn.onclick = () => {
+        if (onboardSelectedNames.has(p.name)) {
+          if (onboardSelectedNames.size <= 1) return;
+          onboardSelectedNames.delete(p.name);
+        } else {
+          onboardSelectedNames.add(p.name);
+        }
+        renderOnboardingStep1();
+      };
+      wrap.appendChild(btn);
+    });
+
+    const tWrap = document.getElementById('onboard-themes');
+    tWrap.innerHTML = '';
+    THEMES.forEach(t => {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'onboard-theme-pill' + (state.prefs.theme === t.id ? ' active' : '');
+      pill.innerHTML = `<span class="legend-swatch" style="background:${t.bg};border:1.5px solid ${t.accent};"></span><span>${t.name}</span>`;
+      pill.onclick = () => {
+        state.prefs.theme = t.id;
+        saveState();
+        applyPreferences();
+        renderOnboardingStep1();
+      };
+      tWrap.appendChild(pill);
+    });
+  }
+
+  function renderOnboardingStep2() {
+    const legendEl = document.getElementById('onboard-kickstart-legend');
+    const daysEl = document.getElementById('onboard-kickstart-days');
+    const moodTopic = state.topics.find(t => t.name.toLowerCase() === 'mood') || state.topics[0];
+    const opts = moodTopic.options.slice(0, 5);
+
+    legendEl.innerHTML = opts.map(opt => {
+      const col = getOptionColor(moodTopic, opt);
+      const shortLbl = opt.label.split(/[\/·]/)[0].trim();
+      return `<span class="kickstart-legend-item"><span class="legend-swatch" style="background:${col};width:9px;height:9px;"></span>${escapeHtml(shortLbl)}</span>`;
+    }).join('');
+
+    daysEl.innerHTML = '';
+    const now = new Date();
+    const dayTitles = ['Today', 'Yesterday', '2 days ago', '3 days ago'];
+    for (let offset = 0; offset < 4; offset++) {
+      const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+      const dateSub = `${WEEKDAYS[dt.getDay()]}, ${MONTHS_ABBR[dt.getMonth()]} ${dt.getDate()}`;
+      const chosenId = onboardKickstartMap[offset] || null;
+
+      const row = document.createElement('div');
+      row.className = 'kickstart-day-row';
+      row.innerHTML = `
+        <div class="kickstart-day-label">
+          <strong>${dayTitles[offset]}</strong>
+          <span>${escapeHtml(dateSub)}</span>
+        </div>
+        <div class="kickstart-dots"></div>
+      `;
+      const dotsWrap = row.querySelector('.kickstart-dots');
+      opts.forEach(opt => {
+        const col = getOptionColor(moodTopic, opt);
+        const isSel = chosenId === opt.id;
+        const dotBtn = document.createElement('button');
+        dotBtn.type = 'button';
+        dotBtn.className = 'kickstart-dot-btn' + (isSel ? ' selected' : '');
+        dotBtn.style.background = col;
+        dotBtn.style.color = contrastTextColor(col);
+        dotBtn.title = opt.label;
+        dotBtn.setAttribute('aria-label', `${dayTitles[offset]}: ${opt.label}`);
+        dotBtn.textContent = isSel ? '✓' : '';
+        dotBtn.onclick = () => {
+          onboardKickstartMap[offset] = isSel ? null : opt.id;
+          renderOnboardingStep2();
+        };
+        dotsWrap.appendChild(dotBtn);
+      });
+      daysEl.appendChild(row);
+    }
+
+    const pickedCount = Object.values(onboardKickstartMap).filter(Boolean).length;
+    document.getElementById('onboard-finish-btn').textContent =
+      pickedCount > 0 ? `Start My Year (${pickedCount} ${pickedCount === 1 ? 'pixel' : 'pixels'})` : 'Start My Year';
+  }
+
+  document.getElementById('onboard-next-btn').onclick = () => {
+    // Non-destructively add any selected starter presets not yet in state.topics
+    const existingNames = new Set(state.topics.map(t => t.name.toLowerCase()));
+    TOPIC_PRESETS.slice(0, 6).forEach((p, idx) => {
+      if (onboardSelectedNames.has(p.name) && !existingNames.has(p.name.toLowerCase())) {
+        state.topics.push({
+          id: 'topic_' + Date.now() + '_' + idx,
+          name: p.name,
+          multi: p.multi,
+          mediaType: p.mediaType || 'none',
+          options: JSON.parse(JSON.stringify(p.options))
+        });
+      }
+    });
+    state.prefs.onboarded = true;
+    saveState();
+    render();
+    document.getElementById('onboard-step-1').style.display = 'none';
+    document.getElementById('onboard-step-2').style.display = 'block';
+    renderOnboardingStep2();
+  };
+
+  document.getElementById('onboard-back-btn').onclick = () => {
+    document.getElementById('onboard-step-2').style.display = 'none';
+    document.getElementById('onboard-step-1').style.display = 'block';
+  };
+
+  document.getElementById('onboard-finish-btn').onclick = () => {
+    state.prefs.onboarded = true;
+    const pickedOffsets = Object.entries(onboardKickstartMap).filter(([, optId]) => Boolean(optId));
+    if (pickedOffsets.length > 0) {
+      const moodTopic = state.topics.find(t => t.name.toLowerCase() === 'mood') || state.topics[0];
+      const now = new Date();
+      state.currentYear = now.getFullYear();
+      state.activeTopicId = moodTopic.id;
+      pickedOffsets.forEach(([offStr, optId]) => {
+        const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(offStr));
+        const y = dt.getFullYear();
+        const dk = formatDateKey(dt.getMonth(), dt.getDate());
+        const existing = getEntry(moodTopic.id, y, dk);
+        setEntry(moodTopic.id, y, dk, {
+          colors: [optId],
+          note: existing.note || '',
+          highlight: existing.highlight || '',
+          creator: existing.creator || '',
+          coverUrl: existing.coverUrl || ''
+        });
+        if (Number(offStr) === 0) {
+          const opt = moodTopic.options.find(o => o.id === optId);
+          lastPoppedKey = dk;
+          lastPoppedColor = opt ? getOptionColor(moodTopic, opt) : '';
+        }
+      });
+      showToast(pickedOffsets.length === 1 ? 'Your first pixel is live!' : `Kickstarted your year with ${pickedOffsets.length} pixels!`);
+    }
+    saveState();
+    closeModal('onboarding-modal');
+    render();
+    setTimeout(() => startSpotlightTour(), 240);
+  };
+
+  document.getElementById('replay-onboarding-btn').onclick = () => {
+    closeModal('backup-modal');
+    openOnboarding(true);
+  };
+
+  // =========================================================
+  // INTERACTIVE SPOTLIGHT WALKTHROUGH TOUR
+  // =========================================================
+  const TOUR_STEPS = [
+    {
+      selectors: ['.topics-scroll-wrap', '#add-topic-btn'],
+      radius: 22,
+      pad: 6,
+      title: 'Track Everything in One Place',
+      desc: 'Switch between Mood, Daily Habits, Movies & TV, Books, Video Games, or Music — and tap + Topic anytime to build your own custom tracker.'
+    },
+    {
+      selectors: ['#log-today-btn'],
+      radius: 999,
+      pad: 6,
+      title: 'Your 5-Second Daily Check-In',
+      desc: 'Tap Log Today each night to check in across every topic from one unified screen — including ratings, notes, photos, and Song of the Day.'
+    },
+    {
+      selectors: ['#legend-card'],
+      radius: 16,
+      pad: 6,
+      title: 'Quick-Paint & Custom Colors',
+      desc: 'Tap any color here to turn on Quick-Paint and color multiple days in one tap, or tap Edit Topic to customize your labels, ratings, and colors.'
+    },
+    {
+      selectors: ['.grid-topbar'],
+      radius: 14,
+      pad: 6,
+      title: 'Views, Memories, Posters & Partner',
+      desc: 'Flip between Year, Month, and Cover Shelf views — or open Memories & Soundtrack, create Posters & Timelapses, and compare grids with a Partner.'
+    },
+    {
+      selectors: ['#insights-card'],
+      radius: 16,
+      pad: 6,
+      title: 'Streaks & Smart Habit Patterns',
+      desc: 'Watch your streaks, monthly rhythm, and cross-topic Patterns unlock automatically as you log — showing what actually boosts your best days.'
+    },
+    {
+      selectors: ['#appearance-btn'],
+      radius: 12,
+      pad: 6,
+      title: 'Make It Feel Like Yours',
+      desc: 'Customize your Theme, Pixel Shape (Rounded, Square, Dots), Fill Animation, or toggle the Colorblind-Safe Palette anytime.'
+    }
+  ];
+
+  let tourActive = false;
+  let tourIndex = 0;
+  let tourScrollTimer = null;
+
+  function getTourTargetRect(step) {
+    const rects = (step.selectors || [])
+      .map(sel => document.querySelector(sel))
+      .filter(Boolean)
+      .map(el => el.getBoundingClientRect())
+      .filter(r => r.width > 0 && r.height > 0);
+    if (!rects.length) return null;
+    const left = Math.min(...rects.map(r => r.left));
+    const top = Math.min(...rects.map(r => r.top));
+    const right = Math.max(...rects.map(r => r.right));
+    const bottom = Math.max(...rects.map(r => r.bottom));
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  }
+
+  function positionTourStep(allowScroll = false) {
+    if (!tourActive) return;
+    const step = TOUR_STEPS[tourIndex];
+    if (!step) return;
+
+    const firstEl = (step.selectors || [])
+      .map(sel => document.querySelector(sel))
+      .find(el => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+    if (allowScroll && firstEl) {
+      const r0 = firstEl.getBoundingClientRect();
+      const outOfView = r0.top < 16 || r0.bottom > window.innerHeight - 16;
+      if (outOfView) {
+        firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        clearTimeout(tourScrollTimer);
+        tourScrollTimer = setTimeout(() => positionTourStep(false), 380);
+      }
+    }
+
+    const rect = getTourTargetRect(step);
+    const spot = document.getElementById('tour-spotlight');
+    const card = document.getElementById('tour-card');
+    if (!rect) return;
+
+    const pad = step.pad || 6;
+    const sx = Math.max(6, rect.left - pad);
+    const sy = Math.max(6, rect.top - pad);
+    const sw = Math.min(window.innerWidth - sx - 6, rect.width + pad * 2);
+    const sh = Math.min(window.innerHeight - sy - 6, rect.height + pad * 2);
+
+    spot.style.left = `${sx}px`;
+    spot.style.top = `${sy}px`;
+    spot.style.width = `${sw}px`;
+    spot.style.height = `${sh}px`;
+    spot.style.borderRadius = `${step.radius || 14}px`;
+
+    // Measure tooltip card & choose best side (below -> above -> right -> left -> bottom dock)
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cw = card.offsetWidth || Math.min(332, vw - 24);
+    const ch = card.offsetHeight || 168;
+    const gap = 14;
+    const margin = 12;
+
+    let cx = sx + sw / 2 - cw / 2;
+    let cy = sy + sh + gap;
+
+    if (sy + sh + gap + ch <= vh - margin) {
+      // Fits below spotlight
+      cy = sy + sh + gap;
+      cx = Math.max(margin, Math.min(vw - cw - margin, sx + sw / 2 - cw / 2));
+    } else if (sy - gap - ch >= margin) {
+      // Fits above spotlight
+      cy = sy - gap - ch;
+      cx = Math.max(margin, Math.min(vw - cw - margin, sx + sw / 2 - cw / 2));
+    } else if (sx + sw + gap + cw <= vw - margin) {
+      // Fits to the right (great for tall sidebar cards on desktop/Fold!)
+      cx = sx + sw + gap;
+      cy = Math.max(margin, Math.min(vh - ch - margin, sy + sh / 2 - ch / 2));
+    } else if (sx - gap - cw >= margin) {
+      // Fits to the left
+      cx = sx - gap - cw;
+      cy = Math.max(margin, Math.min(vh - ch - margin, sy + sh / 2 - ch / 2));
+    } else {
+      // Fallback: dock cleanly near bottom on very short viewports
+      cx = Math.max(margin, (vw - cw) / 2);
+      cy = Math.max(margin, vh - ch - margin);
+    }
+
+    card.style.left = `${cx}px`;
+    card.style.top = `${cy}px`;
+  }
+
+  function renderTourStep(allowScroll = true) {
+    const step = TOUR_STEPS[tourIndex];
+    if (!step) return endSpotlightTour();
+    document.getElementById('tour-step-pill').textContent = `${tourIndex + 1} / ${TOUR_STEPS.length}`;
+    document.getElementById('tour-title').textContent = step.title;
+    document.getElementById('tour-desc').textContent = step.desc;
+
+    const dotsWrap = document.getElementById('tour-dots');
+    dotsWrap.innerHTML = TOUR_STEPS.map((_, i) =>
+      `<span class="tour-dot${i === tourIndex ? ' active' : ''}"></span>`
+    ).join('');
+
+    const prevBtn = document.getElementById('tour-prev-btn');
+    const nextBtn = document.getElementById('tour-next-btn');
+    prevBtn.style.visibility = tourIndex === 0 ? 'hidden' : 'visible';
+    nextBtn.textContent = tourIndex === TOUR_STEPS.length - 1 ? 'Got It ✓' : 'Next →';
+
+    positionTourStep(allowScroll);
+    requestAnimationFrame(() => positionTourStep(false));
+  }
+
+  function startSpotlightTour() {
+    tourActive = true;
+    tourIndex = 0;
+    const layer = document.getElementById('tour-layer');
+    layer.classList.add('open');
+    layer.setAttribute('aria-hidden', 'false');
+    renderTourStep(true);
+  }
+
+  function endSpotlightTour() {
+    if (!tourActive) return;
+    tourActive = false;
+    clearTimeout(tourScrollTimer);
+    const layer = document.getElementById('tour-layer');
+    layer.classList.remove('open');
+    layer.setAttribute('aria-hidden', 'true');
+  }
+
+  document.getElementById('tour-next-btn').onclick = () => {
+    if (tourIndex < TOUR_STEPS.length - 1) {
+      tourIndex++;
+      renderTourStep(true);
+    } else {
+      endSpotlightTour();
+      showToast('All set — tap any day to log your year!');
+    }
+  };
+  document.getElementById('tour-prev-btn').onclick = () => {
+    if (tourIndex > 0) {
+      tourIndex--;
+      renderTourStep(true);
+    }
+  };
+  document.getElementById('tour-skip-btn').onclick = endSpotlightTour;
+  document.getElementById('start-tour-btn').onclick = () => {
+    closeModal('backup-modal');
+    setTimeout(() => startSpotlightTour(), 160);
+  };
+  window.addEventListener('resize', () => { if (tourActive) positionTourStep(false); }, { passive: true });
+  window.addEventListener('scroll', () => { if (tourActive) positionTourStep(false); }, { passive: true });
+
+  // =========================================================
+  // TOPIC MODAL (Create / Edit + Media Type Presets)
+  // =========================================================
+  let draftOptions = [];
+
+  function openTopicModal(topicId) {
+    editingTopicId = topicId;
+    const isNew = !topicId;
+    document.getElementById('topic-modal-title').textContent = isNew ? 'Create New Topic' : 'Edit Topic';
+    document.getElementById('presets-section').style.display = isNew ? 'block' : 'none';
+    document.getElementById('delete-topic-btn').style.display = (!isNew && state.topics.length > 1) ? 'block' : 'none';
+
+    if (isNew) {
+      document.getElementById('topic-name-input').value = '';
+      document.getElementById('topic-media-select').value = 'none';
+      document.getElementById('topic-multi-check').checked = false;
+      draftOptions = [
+        { id: 'opt_' + Date.now() + '_1', label: 'Completed', color: '#2ea87e' },
+        { id: 'opt_' + Date.now() + '_2', label: 'Partial',   color: '#e6b84c' }
+      ];
+      renderPresets();
+    } else {
+      const topic = state.topics.find(t => t.id === topicId);
+      document.getElementById('topic-name-input').value = topic.name;
+      document.getElementById('topic-media-select').value = topic.mediaType || 'none';
+      document.getElementById('topic-multi-check').checked = !!topic.multi;
+      draftOptions = JSON.parse(JSON.stringify(topic.options));
+    }
+
+    renderTopicOptionsEditor();
+    openModal('topic-modal');
+  }
+
+  function renderPresets() {
+    const wrap = document.getElementById('preset-pills');
+    wrap.innerHTML = '';
+    TOPIC_PRESETS.forEach(p => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preset-btn';
+      b.textContent = p.name;
+      b.onclick = () => {
+        document.getElementById('topic-name-input').value = p.name;
+        document.getElementById('topic-media-select').value = p.mediaType || 'none';
+        document.getElementById('topic-multi-check').checked = p.multi;
+        draftOptions = p.options.map((o, i) => ({
+          id: 'opt_' + Date.now() + '_' + i, label: o.label, color: o.color
+        }));
+        renderTopicOptionsEditor();
+      };
+      wrap.appendChild(b);
+    });
+  }
+
+  function renderTopicOptionsEditor() {
+    const container = document.getElementById('topic-options-editor');
+    container.innerHTML = '';
+    draftOptions.forEach((opt, idx) => {
+      const row = document.createElement('div');
+      row.className = 'edit-option-row';
+
+      const colorInput = document.createElement('input');
+      colorInput.type = 'color';
+      colorInput.value = opt.color;
+      colorInput.oninput = (e) => { draftOptions[idx].color = e.target.value; };
+
+      const textInput = document.createElement('input');
+      textInput.type = 'text';
+      textInput.value = opt.label;
+      textInput.placeholder = 'Label name';
+      textInput.oninput = (e) => { draftOptions[idx].label = e.target.value; };
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'icon-btn';
+      delBtn.textContent = '✕';
+      delBtn.setAttribute('aria-label', 'Remove option');
+      delBtn.onclick = () => { if (draftOptions.length <= 1) return; draftOptions.splice(idx, 1); renderTopicOptionsEditor(); };
+
+      row.appendChild(colorInput);
+      row.appendChild(textInput);
+      row.appendChild(delBtn);
+      container.appendChild(row);
+    });
+  }
+
+  document.getElementById('add-option-btn').onclick = () => {
+    const nextColor = DEFAULT_PALETTE[draftOptions.length % DEFAULT_PALETTE.length];
+    draftOptions.push({
+      id: 'opt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      label: 'Option ' + (draftOptions.length + 1), color: nextColor
+    });
+    renderTopicOptionsEditor();
+  };
+
+  document.getElementById('save-topic-btn').onclick = () => {
+    const name = document.getElementById('topic-name-input').value.trim() || 'Untitled Topic';
+    const mediaType = document.getElementById('topic-media-select').value || 'none';
+    const multi = document.getElementById('topic-multi-check').checked;
+    const cleanOptions = draftOptions.filter(o => o.label.trim()).map(o => ({ id: o.id, label: o.label.trim(), color: o.color }));
+    if (!cleanOptions.length) return;
+
+    if (editingTopicId) {
+      const idx = state.topics.findIndex(t => t.id === editingTopicId);
+      if (idx !== -1) state.topics[idx] = { ...state.topics[idx], name, mediaType, multi, options: cleanOptions };
+    } else {
+      const newId = 'topic_' + Date.now();
+      state.topics.push({ id: newId, name, mediaType, multi, options: cleanOptions });
+      state.activeTopicId = newId;
+    }
+
+    quickPaintOptionId = null;
+    shelfFilterOptId = 'all';
+    saveState();
+    closeModal('topic-modal');
+    render();
+    showToast('Topic saved');
+  };
+
+  document.getElementById('delete-topic-btn').onclick = async () => {
+    if (!editingTopicId || state.topics.length <= 1) return;
+    const t = state.topics.find(x => x.id === editingTopicId);
+    if (!confirm(`Delete "${t ? t.name : 'this topic'}" and all its logged days and cached covers?`)) return;
+    const delId = editingTopicId;
+    state.topics = state.topics.filter(x => x.id !== delId);
+    delete state.entries[delId];
+    await PhotoVault.deleteByPrefix(delId + '|');
+    state.activeTopicId = state.topics[0].id;
+    quickPaintOptionId = null;
+    shelfFilterOptId = 'all';
+    activePartnerId = null;
+    saveState();
+    closeModal('topic-modal');
+    render();
+    showToast('Topic deleted');
+  };
+
+  document.getElementById('edit-topic-btn').onclick = () => openTopicModal(getActiveTopic().id);
+
+  // =========================================================
+  // YEAR NAV, SETTINGS, REMINDERS (.ics) & BACKUP
+  // =========================================================
+  document.getElementById('prev-year').onclick = () => { state.currentYear--; activePartnerId = null; saveState(); render(); };
+  document.getElementById('next-year').onclick = () => { state.currentYear++; activePartnerId = null; saveState(); render(); };
+
+  document.getElementById('backup-btn').onclick = () => {
+    document.getElementById('reminder-enabled').checked = !!state.prefs.reminderEnabled;
+    document.getElementById('reminder-time').value = state.prefs.reminderTime || '21:00';
+    document.getElementById('storage-summary').textContent =
+      `Stored locally · ${state.topics.length} topics · ${PhotoVault.keys.size} cached ${PhotoVault.keys.size === 1 ? 'cover/photo' : 'covers & photos'}`;
+    const lastBk = state.prefs.lastBackupAt;
+    const statusEl = document.getElementById('backup-status-line');
+    if (lastBk) {
+      const daysAgo = Math.floor((Date.now() - lastBk) / 86400000);
+      statusEl.textContent = daysAgo === 0 ? 'Last backed up: Today' : `Last backed up: ${daysAgo} ${daysAgo === 1 ? 'day' : 'days'} ago`;
+      statusEl.style.color = daysAgo >= 14 ? 'var(--accent)' : 'var(--muted)';
+    } else {
+      statusEl.textContent = 'Last backed up: Never — export a backup occasionally to protect your year';
+      statusEl.style.color = 'var(--accent)';
+    }
+    openModal('backup-modal');
+  };
+
+  document.getElementById('reminder-enabled').onchange = (e) => {
+    state.prefs.reminderEnabled = e.target.checked; reminderDismissedSession = false; saveState(); render();
+  };
+  document.getElementById('reminder-time').onchange = (e) => {
+    state.prefs.reminderTime = e.target.value || '21:00'; reminderDismissedSession = false; saveState(); render();
+  };
+
+  document.getElementById('download-ics-btn').onclick = () => {
+    const [hh, mm] = (state.prefs.reminderTime || '21:00').split(':');
+    const now = new Date();
+    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const startLocal = `${ymd}T${hh.padStart(2, '0')}${mm.padStart(2, '0')}00`;
+    const endHour = String((Number(hh) + (Number(mm) >= 55 ? 1 : 0)) % 24).padStart(2, '0');
+    const endMin = String((Number(mm) + 5) % 60).padStart(2, '0');
+    const appUrl = location.href.split('#')[0];
+
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Huelet//Offline Tracker//EN',
+      'BEGIN:VEVENT', `UID:huelet-daily-${Date.now()}@offline`,
+      `DTSTART:${startLocal}`, `DTEND:${ymd}T${endHour}${endMin}00`, 'RRULE:FREQ=DAILY',
+      'SUMMARY:Huelet — Log Today\'s Pixel', `DESCRIPTION:Take 5 seconds to log your day on Huelet: ${appUrl}`,
+      'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:Huelet — Log Today\'s Pixel', 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'
+    ].join('\r\n');
+
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'huelet-daily-reminder.ics'; a.click();
+    URL.revokeObjectURL(url);
+    showToast('Calendar reminder (.ics) downloaded!');
+  };
+
+  document.getElementById('pwa-install-btn').onclick = async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    document.getElementById('pwa-install-btn').style.display = 'none';
+  };
+
+  document.getElementById('export-btn').onclick = async () => {
+    const includePhotos = document.getElementById('export-include-photos').checked;
+    state.prefs.lastBackupAt = Date.now();
+    saveState();
+    const payload = JSON.parse(JSON.stringify(state));
+    if (includePhotos && PhotoVault.keys.size > 0) payload.__photos = await PhotoVault.getAllMap();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `huelet-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+    URL.revokeObjectURL(url);
+    document.getElementById('backup-status-line').textContent = 'Last backed up: Today';
+    document.getElementById('backup-status-line').style.color = 'var(--muted)';
+    showToast('Backup exported');
+  };
+
+  function csvCell(val) {
+    const s = String(val == null ? '' : val).replace(/"/g, '""');
+    return /[",\n\r]/.test(s) ? `"${s}"` : s;
+  }
+
+  document.getElementById('export-csv-btn').onclick = () => {
+    const year = state.currentYear;
+    const rows = [['Date', 'Topic', 'Status / Rating', 'Title / Song', 'Author / Artist', 'Note']];
+    state.topics.forEach(t => {
+      const optMap = {};
+      t.options.forEach(o => { optMap[o.id] = o.label; });
+      const yData = (state.entries[t.id] || {})[year] || {};
+      Object.keys(yData).sort().forEach(dk => {
+        const e = yData[dk];
+        const labels = (e.colors || []).map(cid => optMap[cid]).filter(Boolean).join('; ');
+        rows.push([`${year}-${dk}`, t.name, labels, e.highlight || '', e.creator || '', e.note || '']);
+      });
+    });
+    const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `huelet-${year}.csv`; a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${rows.length - 1} rows to CSV`);
+  };
+
+  document.getElementById('import-btn').onclick = () => document.getElementById('import-file').click();
+  document.getElementById('import-file').onchange = (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      try {
+        const imported = JSON.parse(ev.target.result);
+        if (imported && Array.isArray(imported.topics) && imported.entries) {
+          let totalEntries = 0;
+          Object.values(imported.entries).forEach(byYear => {
+            Object.values(byYear || {}).forEach(byDay => { totalEntries += Object.keys(byDay || {}).length; });
+          });
+          const ok = confirm(
+            `Restore backup containing ${imported.topics.length} topics and ${totalEntries} logged entries?\n\nThis will replace your current device data.`
+          );
+          if (!ok) return;
+          const photos = imported.__photos;
+          delete imported.__photos;
+          state = ensureStateShape(imported);
+          saveState();
+          if (photos && typeof photos === 'object') await PhotoVault.bulkPut(photos);
+          applyPreferences();
+          closeModal('backup-modal');
+          render();
+          showToast('Backup restored!');
+        } else showToast('Invalid backup file');
+      } catch (err) { showToast('Could not read JSON backup file'); }
+    };
+    reader.readAsText(file);
+  };
+
+  // =========================================================
+  // 1-TAP COMPETITOR CSV IMPORTER (Daylio, Letterboxd, Goodreads, Huelet)
+  // =========================================================
+  function parseCsvRows(text) {
+    const clean = String(text || '').replace(/^\uFEFF/, '');
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      if (inQuotes) {
+        if (ch === '"' && clean[i + 1] === '"') { field += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else field += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ',') { row.push(field); field = ''; }
+        else if (ch === '\r') { /* ignore */ }
+        else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+        else field += ch;
+      }
+    }
+    if (field.length || row.length) { row.push(field); rows.push(row); }
+    return rows.filter(r => r.some(c => c.trim() !== ''));
+  }
+
+  function parseFlexDate(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return null;
+    // YYYY-MM-DD or YYYY/MM/DD
+    let m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+    if (m) return { year: Number(m[1]), monthIndex: Number(m[2]) - 1, day: Number(m[3]) };
+    // MM/DD/YYYY
+    m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
+    if (m) return { year: Number(m[3]), monthIndex: Number(m[1]) - 1, day: Number(m[2]) };
+    const dt = new Date(s);
+    if (!isNaN(dt.getTime())) return { year: dt.getFullYear(), monthIndex: dt.getMonth(), day: dt.getDate() };
+    return null;
+  }
+
+  function ensureTopicByPreset(presetName, mediaType) {
+    let topic = state.topics.find(t => (mediaType && t.mediaType === mediaType) || t.name.toLowerCase() === presetName.toLowerCase());
+    if (topic) return topic;
+    const preset = TOPIC_PRESETS.find(p => p.name.toLowerCase() === presetName.toLowerCase()) || TOPIC_PRESETS[0];
+    topic = {
+      id: 'topic_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+      name: preset.name,
+      multi: preset.multi,
+      mediaType: preset.mediaType || 'none',
+      options: JSON.parse(JSON.stringify(preset.options))
+    };
+    state.topics.push(topic);
+    return topic;
+  }
+
+  function pickOptionByFiveStar(topic, ratingNum) {
+    const r = Math.max(1, Math.min(5, Math.round(Number(ratingNum) || 0)));
+    if (!r || !topic.options.length) return topic.options[0] ? topic.options[0].id : null;
+    const exact = topic.options.find(o => getOptionRating(topic, o.id) === r);
+    if (exact) return exact.id;
+    // Assume options ordered highest -> lowest
+    const idx = Math.max(0, Math.min(topic.options.length - 1, 5 - r));
+    return topic.options[idx].id;
+  }
+
+  function importCompetitorCsv(text) {
+    const rows = parseCsvRows(text);
+    if (rows.length < 2) return { ok: false, msg: 'CSV file appears empty' };
+    const headers = rows[0].map(h => h.trim().toLowerCase());
+    const col = (names) => {
+      for (const n of names) {
+        const i = headers.indexOf(n);
+        if (i !== -1) return i;
+      }
+      return -1;
+    };
+
+    const isDaylio = col(['full_date']) !== -1 && col(['mood']) !== -1;
+    const isLetterboxd = (col(['watched date']) !== -1 || col(['letterboxd uri']) !== -1) && col(['name']) !== -1;
+    const isGoodreads = col(['title']) !== -1 && col(['author']) !== -1 && col(['my rating']) !== -1;
+    const isHuelet = col(['date']) !== -1 && col(['topic']) !== -1;
+
+    let sourceName = '';
+    let count = 0;
+    let lastYear = state.currentYear;
+    let lastTopicId = state.activeTopicId;
+
+    if (isLetterboxd) {
+      sourceName = 'Letterboxd';
+      const topic = ensureTopicByPreset('Movies & TV', 'movie');
+      lastTopicId = topic.id;
+      const iDate = col(['watched date', 'date']);
+      const iName = col(['name']);
+      const iYear = col(['year']);
+      const iRat = col(['rating']);
+      const iRev = col(['review', 'tags']);
+      for (let r = 1; r < rows.length; r++) {
+        const parsed = parseFlexDate(rows[r][iDate]);
+        const title = (rows[r][iName] || '').trim();
+        if (!parsed || !title) continue;
+        const optId = pickOptionByFiveStar(topic, rows[r][iRat]);
+        const dk = formatDateKey(parsed.monthIndex, parsed.day);
+        setEntry(topic.id, parsed.year, dk, {
+          colors: optId ? [optId] : [],
+          highlight: title,
+          creator: iYear !== -1 ? (rows[r][iYear] || '').trim() : '',
+          note: iRev !== -1 ? (rows[r][iRev] || '').trim() : '',
+          coverUrl: ''
+        });
+        lastYear = parsed.year;
+        count++;
+      }
+    } else if (isGoodreads) {
+      sourceName = 'Goodreads';
+      const topic = ensureTopicByPreset('Books', 'book');
+      lastTopicId = topic.id;
+      const iDate = col(['date read', 'date added']);
+      const iTitle = col(['title']);
+      const iAuth = col(['author']);
+      const iRat = col(['my rating']);
+      const iRev = col(['my review']);
+      for (let r = 1; r < rows.length; r++) {
+        const parsed = parseFlexDate(rows[r][iDate]);
+        const title = (rows[r][iTitle] || '').trim();
+        if (!parsed || !title) continue;
+        const optId = pickOptionByFiveStar(topic, rows[r][iRat]);
+        const dk = formatDateKey(parsed.monthIndex, parsed.day);
+        setEntry(topic.id, parsed.year, dk, {
+          colors: optId ? [optId] : [],
+          highlight: title,
+          creator: (rows[r][iAuth] || '').trim(),
+          note: iRev !== -1 ? (rows[r][iRev] || '').trim() : '',
+          coverUrl: ''
+        });
+        lastYear = parsed.year;
+        count++;
+      }
+    } else if (isDaylio) {
+      sourceName = 'Daylio';
+      const topic = ensureTopicByPreset('Mood', 'none');
+      lastTopicId = topic.id;
+      const iDate = col(['full_date']);
+      const iMood = col(['mood']);
+      const iNote = col(['note']);
+      const iNoteTitle = col(['note_title']);
+      const iActs = col(['activities']);
+      const moodMap = (rawMood) => {
+        const m = String(rawMood || '').toLowerCase();
+        if (/(rad|amazing|great|ecstatic|awesome|5)/.test(m)) return topic.options[0] && topic.options[0].id;
+        if (/(good|happy|calm|nice|4)/.test(m)) return (topic.options[1] || topic.options[0]).id;
+        if (/(meh|okay|ok|neutral|average|3)/.test(m)) return (topic.options[2] || topic.options[0]).id;
+        if (/(bad|tired|low|sad|down|2)/.test(m)) return (topic.options[3] || topic.options[topic.options.length - 1]).id;
+        return (topic.options[4] || topic.options[topic.options.length - 1]).id;
+      };
+      for (let r = 1; r < rows.length; r++) {
+        const parsed = parseFlexDate(rows[r][iDate]);
+        if (!parsed) continue;
+        const optId = moodMap(rows[r][iMood]);
+        const dk = formatDateKey(parsed.monthIndex, parsed.day);
+        const noteParts = [
+          iNoteTitle !== -1 ? (rows[r][iNoteTitle] || '').trim() : '',
+          iNote !== -1 ? (rows[r][iNote] || '').trim() : '',
+          iActs !== -1 && (rows[r][iActs] || '').trim() ? `Activities: ${rows[r][iActs].trim()}` : ''
+        ].filter(Boolean);
+        setEntry(topic.id, parsed.year, dk, {
+          colors: optId ? [optId] : [],
+          highlight: '',
+          creator: '',
+          note: noteParts.join('\n'),
+          coverUrl: ''
+        });
+        lastYear = parsed.year;
+        count++;
+      }
+    } else if (isHuelet) {
+      sourceName = 'Huelet CSV';
+      const iDate = col(['date']);
+      const iTopic = col(['topic']);
+      const iStatus = col(['status / rating', 'status']);
+      const iTitle = col(['title / song', 'title / highlight', 'title']);
+      const iCreator = col(['author / artist', 'creator']);
+      const iNote = col(['note']);
+      for (let r = 1; r < rows.length; r++) {
+        const parsed = parseFlexDate(rows[r][iDate]);
+        const tName = (rows[r][iTopic] || '').trim();
+        if (!parsed || !tName) continue;
+        const topic = ensureTopicByPreset(tName, null);
+        lastTopicId = topic.id;
+        const rawStatus = iStatus !== -1 ? (rows[r][iStatus] || '').trim() : '';
+        const matchedIds = rawStatus.split(';').map(s => s.trim().toLowerCase()).filter(Boolean).map(lbl => {
+          const found = topic.options.find(o => o.label.toLowerCase() === lbl || o.label.toLowerCase().includes(lbl));
+          return found ? found.id : null;
+        }).filter(Boolean);
+        const dk = formatDateKey(parsed.monthIndex, parsed.day);
+        setEntry(topic.id, parsed.year, dk, {
+          colors: matchedIds.length ? matchedIds : (topic.options[0] ? [topic.options[0].id] : []),
+          highlight: iTitle !== -1 ? (rows[r][iTitle] || '').trim() : '',
+          creator: iCreator !== -1 ? (rows[r][iCreator] || '').trim() : '',
+          note: iNote !== -1 ? (rows[r][iNote] || '').trim() : '',
+          coverUrl: ''
+        });
+        lastYear = parsed.year;
+        count++;
+      }
+    } else {
+      return { ok: false, msg: 'Unrecognized CSV format (supports Daylio, Letterboxd, Goodreads & Huelet)' };
+    }
+
+    if (count > 0) {
+      state.currentYear = lastYear;
+      state.activeTopicId = lastTopicId;
+      saveState();
+      seedAchievedMilestones();
+      render();
+    }
+    return { ok: count > 0, count, sourceName, msg: count > 0 ? `Imported ${count} entries from ${sourceName}!` : 'No dated entries found in CSV' };
+  }
+
+  document.getElementById('import-csv-btn').onclick = () => document.getElementById('import-csv-file').click();
+  document.getElementById('import-csv-file').onchange = (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const res = importCompetitorCsv(ev.target.result);
+        if (res.ok) closeModal('backup-modal');
+        showToast(res.msg);
+      } catch (err) {
+        showToast('Could not import CSV file');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  // =========================================================
+  // MODAL, LIGHTBOX & KEYBOARD HELPERS
+  // =========================================================
+  function syncBodyModalLock() {
+    const anyOpen = Boolean(document.querySelector('.modal-backdrop.open, #lightbox-modal.open'));
+    document.body.classList.toggle('modal-open', anyOpen);
+  }
+
+  function openModal(id) {
+    document.getElementById(id).classList.add('open');
+    syncBodyModalLock();
+  }
+  function closeModal(id) {
+    if (id === 'day-modal') cancelDayCoverSearch();
+    if (id === 'song-modal') cancelSongSearch();
+    if (id === 'appearance-modal') clearNonePreviewTimers();
+    if (id === 'poster-modal') clearTimelapsePreview();
+    document.getElementById(id).classList.remove('open');
+    if (id === 'day-modal' && dayModalReturnToCapsule) {
+      restoreFromDayModalToCapsule();
+      return;
+    }
+    syncBodyModalLock();
+  }
+
+  function openLightbox(src) {
+    document.getElementById('lightbox-img').src = src;
+    document.getElementById('lightbox-modal').classList.add('open');
+    syncBodyModalLock();
+  }
+  document.getElementById('lightbox-modal').onclick = () => {
+    document.getElementById('lightbox-modal').classList.remove('open');
+    syncBodyModalLock();
+  };
+
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.onclick = () => closeModal(btn.getAttribute('data-close'));
+  });
+  document.querySelectorAll('.modal-backdrop').forEach(bg => {
+    bg.onclick = (e) => { if (e.target === bg) closeModal(bg.id); };
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (tourActive) {
+      if (e.key === 'Escape') { e.preventDefault(); endSpotlightTour(); }
+      else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); document.getElementById('tour-next-btn').click(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); document.getElementById('tour-prev-btn').click(); }
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (document.getElementById('lightbox-modal').classList.contains('open')) {
+        document.getElementById('lightbox-modal').classList.remove('open');
+        syncBodyModalLock();
+      } else if (document.getElementById('song-modal').classList.contains('open')) {
+        closeModal('song-modal');
+      } else {
+        const openModals = document.querySelectorAll('.modal-backdrop.open');
+        if (openModals.length) {
+          closeModal(openModals[openModals.length - 1].id);
+        } else if (quickPaintOptionId) {
+          quickPaintOptionId = null;
+          render();
+        }
+      }
+    }
+  });
+
+  // Auto-refresh Today highlight & Check-In CTA when a long-lived phone PWA crosses midnight
+  let lastSeenDayStr = new Date().toDateString();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      const nowStr = new Date().toDateString();
+      if (nowStr !== lastSeenDayStr) {
+        lastSeenDayStr = nowStr;
+        render();
+      }
+    }
+  });
+
+  // =========================================================
+  // BOOT
+  // =========================================================
+  window.addEventListener('hashchange', () => { checkIncomingShareHash(); });
+
+  (async function boot() {
+    applyPreferences();
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+    await PhotoVault.loadAllKeys();
+
+    const hadHash = Boolean(location.hash && location.hash.startsWith('#share='));
+    await checkIncomingShareHash();
+    seedAchievedMilestones();
+    render();
+
+    // Auto-open Welcome Onboarding ONLY for genuinely fresh users (0 entries & no incoming partner link)
+    if (!state.prefs.onboarded && !hadHash) {
+      let totalLogged = 0;
+      Object.values(state.entries || {}).forEach(byY => {
+        Object.values(byY || {}).forEach(byD => { totalLogged += Object.keys(byD || {}).length; });
+      });
+      if (totalLogged === 0) {
+        openOnboarding(false);
+      } else {
+        state.prefs.onboarded = true;
+        saveState();
+      }
+    }
+  })();
+})();
