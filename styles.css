@@ -280,6 +280,7 @@ textarea:focus-visible {
 }
 
 .icon-btn {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
@@ -302,6 +303,19 @@ textarea:focus-visible {
 }
 
 .icon-btn:active { transform: scale(0.93); }
+
+.icon-btn.has-badge::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
 
 .icon-btn svg {
   width: 17px;
@@ -3572,6 +3586,66 @@ input[type="color"] {
   justify-content: space-between;
   gap: 10px;
   font-size: 0.84rem;
+}
+
+.backup-cloud-hint {
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 9px;
+}
+.backup-cloud-hint strong { color: var(--text); }
+
+.backup-csv-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
+.backup-csv-row .btn {
+  flex: 1;
+  font-size: 0.77rem;
+  padding: 7px 10px;
+}
+
+.restore-preview-card {
+  margin-top: 10px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+}
+.restore-preview-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 3px;
+  word-break: break-word;
+}
+.restore-preview-meta {
+  font-size: 0.75rem;
+  color: var(--accent);
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+.restore-preview-hint {
+  font-size: 0.71rem;
+  line-height: 1.42;
+  color: var(--muted);
+}
+.restore-preview-hint strong { color: var(--text); }
+.btn-ghost {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+}
+.btn-ghost:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .help-box {

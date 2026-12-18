@@ -1477,6 +1477,8 @@
       dropBanner.classList.remove('show');
     }
 
+    updateBackupNudgeDot();
+
     const partner = getActivePartner();
     const pStrip = document.getElementById('partner-strip');
     const pBtn = document.getElementById('partner-btn');
@@ -5245,21 +5247,59 @@
   document.getElementById('prev-year').onclick = () => { state.currentYear--; activePartnerId = null; saveState(); render(); };
   document.getElementById('next-year').onclick = () => { state.currentYear++; activePartnerId = null; saveState(); render(); };
 
-  document.getElementById('backup-btn').onclick = () => {
-    document.getElementById('reminder-enabled').checked = !!state.prefs.reminderEnabled;
-    document.getElementById('reminder-time').value = state.prefs.reminderTime || '21:00';
-    document.getElementById('storage-summary').textContent =
-      `Stored locally · ${state.topics.length} topics · ${PhotoVault.keys.size} cached ${PhotoVault.keys.size === 1 ? 'cover/photo' : 'covers & photos'}`;
+  function countAllLoggedEntries() {
+    let total = 0;
+    Object.values(state.entries || {}).forEach(byYear => {
+      Object.values(byYear || {}).forEach(byDay => {
+        Object.values(byDay || {}).forEach(entry => {
+          if (entry && ((entry.colors && entry.colors.length) || entry.note || entry.highlight)) total++;
+        });
+      });
+    });
+    return total;
+  }
+
+  function updateBackupNudgeDot() {
+    const btn = document.getElementById('backup-btn');
+    if (!btn) return;
+    const total = countAllLoggedEntries();
+    const lastBk = state.prefs.lastBackupAt;
+    const overdue = total >= 7 && (!lastBk || (Date.now() - lastBk) >= 14 * 86400000);
+    btn.classList.toggle('has-badge', overdue);
+    btn.title = overdue
+      ? 'Settings, Reminders & Backup (Backup recommended)'
+      : 'Settings, Reminders & Backup';
+  }
+
+  let pendingRestoreData = null;
+
+  function clearRestorePreview() {
+    pendingRestoreData = null;
+    const card = document.getElementById('restore-preview-card');
+    if (card) card.style.display = 'none';
+  }
+
+  function refreshBackupStatusLine() {
     const lastBk = state.prefs.lastBackupAt;
     const statusEl = document.getElementById('backup-status-line');
+    if (!statusEl) return;
     if (lastBk) {
       const daysAgo = Math.floor((Date.now() - lastBk) / 86400000);
       statusEl.textContent = daysAgo === 0 ? 'Last backed up: Today' : `Last backed up: ${daysAgo} ${daysAgo === 1 ? 'day' : 'days'} ago`;
       statusEl.style.color = daysAgo >= 14 ? 'var(--accent)' : 'var(--muted)';
     } else {
-      statusEl.textContent = 'Last backed up: Never — export a backup occasionally to protect your year';
+      statusEl.textContent = 'Last backed up: Never — save a copy to iCloud Drive or Google Drive anytime';
       statusEl.style.color = 'var(--accent)';
     }
+  }
+
+  document.getElementById('backup-btn').onclick = () => {
+    clearRestorePreview();
+    document.getElementById('reminder-enabled').checked = !!state.prefs.reminderEnabled;
+    document.getElementById('reminder-time').value = state.prefs.reminderTime || '21:00';
+    document.getElementById('storage-summary').textContent =
+      `Stored locally · ${state.topics.length} topics · ${PhotoVault.keys.size} cached ${PhotoVault.keys.size === 1 ? 'cover/photo' : 'covers & photos'}`;
+    refreshBackupStatusLine();
     openModal('backup-modal');
   };
 
@@ -5305,19 +5345,53 @@
   };
 
   document.getElementById('export-btn').onclick = async () => {
-    const includePhotos = document.getElementById('export-include-photos').checked;
-    state.prefs.lastBackupAt = Date.now();
-    saveState();
-    const payload = JSON.parse(JSON.stringify(state));
-    if (includePhotos && PhotoVault.keys.size > 0) payload.__photos = await PhotoVault.getAllMap();
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `huelet-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
-    URL.revokeObjectURL(url);
-    document.getElementById('backup-status-line').textContent = 'Last backed up: Today';
-    document.getElementById('backup-status-line').style.color = 'var(--muted)';
-    showToast('Backup exported');
+    const btn = document.getElementById('export-btn');
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Preparing…';
+    try {
+      const includePhotos = document.getElementById('export-include-photos').checked;
+      const nowMs = Date.now();
+      const payload = JSON.parse(JSON.stringify(state));
+      payload.prefs = { ...(payload.prefs || {}), lastBackupAt: nowMs };
+      if (includePhotos && PhotoVault.keys.size > 0) payload.__photos = await PhotoVault.getAllMap();
+      const jsonText = JSON.stringify(payload, null, 2);
+      const fileName = `huelet-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const blob = new Blob([jsonText], { type: 'application/json' });
+
+      let sharedViaSheet = false;
+      try {
+        const file = new File([blob], fileName, { type: 'application/json' });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: 'Huelet Backup',
+            text: 'Save to iCloud Drive or Google Drive to protect your Huelet year.'
+          });
+          sharedViaSheet = true;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+
+      if (!sharedViaSheet) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = fileName; a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      state.prefs.lastBackupAt = nowMs;
+      saveState();
+      refreshBackupStatusLine();
+      updateBackupNudgeDot();
+      showToast(sharedViaSheet ? 'Backup saved!' : 'Backup downloaded (.json)');
+    } catch (err) {
+      showToast('Could not create backup');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
   };
 
   function csvCell(val) {
@@ -5347,13 +5421,99 @@
     showToast(`Exported ${rows.length - 1} rows to CSV`);
   };
 
+  async function smartMergeBackup(importedRaw, importedPhotos) {
+    const incoming = ensureStateShape(JSON.parse(JSON.stringify(importedRaw)));
+    const topicIdMap = {};
+    let addedEntries = 0;
+    let enrichedEntries = 0;
+
+    incoming.topics.forEach(inTopic => {
+      let existing = state.topics.find(t => t.id === inTopic.id)
+        || state.topics.find(t => t.name.toLowerCase() === inTopic.name.toLowerCase() && (t.mediaType || 'none') === (inTopic.mediaType || 'none'));
+      if (!existing) {
+        state.topics.push(inTopic);
+        topicIdMap[inTopic.id] = inTopic.id;
+      } else {
+        topicIdMap[inTopic.id] = existing.id;
+        const haveOptIds = new Set(existing.options.map(o => o.id));
+        inTopic.options.forEach(opt => {
+          if (!haveOptIds.has(opt.id)) {
+            existing.options.push(opt);
+            haveOptIds.add(opt.id);
+          }
+        });
+      }
+    });
+
+    Object.entries(incoming.entries || {}).forEach(([inTid, byYear]) => {
+      const targetTid = topicIdMap[inTid] || inTid;
+      if (!state.entries[targetTid]) state.entries[targetTid] = {};
+      Object.entries(byYear || {}).forEach(([yr, byDay]) => {
+        if (!state.entries[targetTid][yr]) state.entries[targetTid][yr] = {};
+        Object.entries(byDay || {}).forEach(([dk, inEntry]) => {
+          if (!inEntry) return;
+          const local = state.entries[targetTid][yr][dk];
+          if (!local) {
+            state.entries[targetTid][yr][dk] = inEntry;
+            addedEntries++;
+          } else {
+            let changed = false;
+            if ((!local.colors || !local.colors.length) && inEntry.colors && inEntry.colors.length) {
+              local.colors = inEntry.colors.slice();
+              changed = true;
+            }
+            if (!local.highlight && inEntry.highlight) { local.highlight = inEntry.highlight; changed = true; }
+            if (!local.creator && inEntry.creator) { local.creator = inEntry.creator; changed = true; }
+            if (!local.note && inEntry.note) { local.note = inEntry.note; changed = true; }
+            if (!local.hasPhoto && inEntry.hasPhoto) { local.hasPhoto = true; changed = true; }
+            if (changed) enrichedEntries++;
+          }
+        });
+      });
+    });
+
+    if (incoming.monthlySongs && typeof incoming.monthlySongs === 'object') {
+      if (!state.monthlySongs) state.monthlySongs = {};
+      Object.entries(incoming.monthlySongs).forEach(([k, val]) => {
+        if (!state.monthlySongs[k] && val) state.monthlySongs[k] = val;
+      });
+    }
+
+    if (Array.isArray(incoming.partners)) {
+      const havePartners = new Set((state.partners || []).map(p => `${(p.name || '').toLowerCase()}|${p.year}|${p.topicName}`));
+      incoming.partners.forEach(p => {
+        const sig = `${(p.name || '').toLowerCase()}|${p.year}|${p.topicName}`;
+        if (!havePartners.has(sig)) {
+          state.partners.push(p);
+          havePartners.add(sig);
+        }
+      });
+    }
+
+    if (importedPhotos && typeof importedPhotos === 'object') {
+      const mappedPhotos = {};
+      Object.entries(importedPhotos).forEach(([pk, dataUrl]) => {
+        const parts = pk.split('|');
+        const remappedKey = (parts.length >= 3 && topicIdMap[parts[0]])
+          ? [topicIdMap[parts[0]], ...parts.slice(1)].join('|')
+          : pk;
+        if (!PhotoVault.keys.has(remappedKey)) mappedPhotos[remappedKey] = dataUrl;
+      });
+      if (Object.keys(mappedPhotos).length) await PhotoVault.bulkPut(mappedPhotos);
+    }
+
+    state.prefs.onboarded = true;
+    saveState();
+    return { addedEntries, enrichedEntries };
+  }
+
   document.getElementById('import-btn').onclick = () => document.getElementById('import-file').click();
   document.getElementById('import-file').onchange = (e) => {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = async (ev) => {
+    reader.onload = (ev) => {
       try {
         const imported = JSON.parse(ev.target.result);
         if (imported && Array.isArray(imported.topics) && imported.entries) {
@@ -5361,23 +5521,60 @@
           Object.values(imported.entries).forEach(byYear => {
             Object.values(byYear || {}).forEach(byDay => { totalEntries += Object.keys(byDay || {}).length; });
           });
-          const ok = confirm(
-            `Restore backup containing ${imported.topics.length} topics and ${totalEntries} logged entries?\n\nThis will replace your current device data.`
-          );
-          if (!ok) return;
-          const photos = imported.__photos;
-          delete imported.__photos;
-          state = ensureStateShape(imported);
-          saveState();
-          if (photos && typeof photos === 'object') await PhotoVault.bulkPut(photos);
-          applyPreferences();
-          closeModal('backup-modal');
-          render();
-          showToast('Backup restored!');
-        } else showToast('Invalid backup file');
+          const photoCount = imported.__photos && typeof imported.__photos === 'object'
+            ? Object.keys(imported.__photos).length
+            : 0;
+          pendingRestoreData = {
+            imported,
+            fileName: file.name,
+            topicCount: imported.topics.length,
+            totalEntries,
+            photoCount
+          };
+          document.getElementById('restore-preview-title').textContent = `Ready: ${file.name}`;
+          document.getElementById('restore-preview-meta').textContent =
+            `${imported.topics.length} ${imported.topics.length === 1 ? 'topic' : 'topics'} · ${totalEntries} logged ${totalEntries === 1 ? 'entry' : 'entries'}`
+            + (photoCount ? ` · ${photoCount} ${photoCount === 1 ? 'cover/photo' : 'covers & photos'}` : '');
+          const card = document.getElementById('restore-preview-card');
+          card.style.display = 'block';
+          card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else showToast('Invalid Huelet backup file');
       } catch (err) { showToast('Could not read JSON backup file'); }
     };
     reader.readAsText(file);
+  };
+
+  document.getElementById('restore-cancel-btn').onclick = clearRestorePreview;
+
+  document.getElementById('restore-merge-btn').onclick = async () => {
+    if (!pendingRestoreData) return;
+    const raw = JSON.parse(JSON.stringify(pendingRestoreData.imported));
+    const photos = raw.__photos;
+    delete raw.__photos;
+    const { addedEntries, enrichedEntries } = await smartMergeBackup(raw, photos);
+    clearRestorePreview();
+    applyPreferences();
+    closeModal('backup-modal');
+    render();
+    const msg = addedEntries || enrichedEntries
+      ? `Merged ${addedEntries} new & ${enrichedEntries} updated entries!`
+      : 'Everything in that backup is already on this device!';
+    showToast(msg);
+  };
+
+  document.getElementById('restore-replace-btn').onclick = async () => {
+    if (!pendingRestoreData) return;
+    const raw = JSON.parse(JSON.stringify(pendingRestoreData.imported));
+    const photos = raw.__photos;
+    delete raw.__photos;
+    state = ensureStateShape(raw);
+    saveState();
+    if (photos && typeof photos === 'object') await PhotoVault.bulkPut(photos);
+    clearRestorePreview();
+    applyPreferences();
+    closeModal('backup-modal');
+    render();
+    showToast('Backup restored!');
   };
 
   // =========================================================

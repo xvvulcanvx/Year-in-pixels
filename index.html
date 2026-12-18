@@ -539,27 +539,48 @@
         </button>
       </div>
 
-      <!-- Local Backup -->
+      <!-- Cloud & Device Backup -->
       <div class="settings-block">
-        <p class="section-heading">Local Backup &amp; Export</p>
+        <p class="section-heading">Cloud &amp; Device Backup</p>
         <div style="font-size:0.78rem; color:var(--muted); margin-bottom:4px;" id="storage-summary">
           100% stored locally on your device.
         </div>
-        <div style="font-size:0.74rem; color:var(--muted); margin-bottom:9px;" id="backup-status-line">
+        <div style="font-size:0.74rem; color:var(--muted); margin-bottom:6px;" id="backup-status-line">
           Last backed up: Never
         </div>
-        <label style="display:flex; align-items:center; gap:8px; font-size:0.8rem; margin-bottom:10px; cursor:pointer;">
-          <input type="checkbox" id="export-include-photos" checked />
-          Include saved covers &amp; photos in JSON backup
-        </label>
-        <div class="btn-row" style="margin-top:0; flex-wrap:wrap;">
-          <button class="btn btn-secondary" id="export-btn">Backup (.json)</button>
-          <button class="btn btn-secondary" id="export-csv-btn">Export (.csv)</button>
-          <button class="btn btn-secondary" id="import-btn">Restore JSON</button>
-          <button class="btn btn-secondary" id="import-csv-btn">Import CSV</button>
-          <input type="file" id="import-file" accept=".json" style="display:none;" />
-          <input type="file" id="import-csv-file" accept=".csv,text/csv" style="display:none;" />
+        <div class="backup-cloud-hint">
+          <strong>iPhone:</strong> tap Cloud Backup → <em>Save to Files → iCloud Drive</em>.<br/>
+          <strong>Android:</strong> tap Cloud Backup → <em>Save to Drive</em> (Google Drive).
         </div>
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.8rem; margin:9px 0 10px; cursor:pointer;">
+          <input type="checkbox" id="export-include-photos" checked />
+          Include saved covers &amp; photos in backup
+        </label>
+        <div class="btn-row" style="margin-top:0;">
+          <button class="btn btn-primary" id="export-btn">Cloud Backup</button>
+          <button class="btn btn-secondary" id="import-btn">Restore Backup</button>
+        </div>
+
+        <!-- Inline Smart Restore Preview (Merge vs Replace) -->
+        <div class="restore-preview-card" id="restore-preview-card" style="display:none;">
+          <div class="restore-preview-title" id="restore-preview-title">Backup ready to restore</div>
+          <div class="restore-preview-meta" id="restore-preview-meta"></div>
+          <div class="restore-preview-hint">
+            <strong>Smart Merge</strong> keeps newer days on this phone and fills in missing entries. <strong>Replace All</strong> overwrites this device.
+          </div>
+          <div class="btn-row" style="margin-top:8px;">
+            <button class="btn btn-primary" id="restore-merge-btn">Smart Merge</button>
+            <button class="btn btn-secondary" id="restore-replace-btn">Replace All</button>
+          </div>
+          <button class="btn btn-ghost" id="restore-cancel-btn" style="width:100%; margin-top:6px; font-size:0.76rem; padding:6px 10px;">Cancel</button>
+        </div>
+
+        <div class="backup-csv-row">
+          <button class="btn btn-secondary" id="export-csv-btn">Export CSV</button>
+          <button class="btn btn-secondary" id="import-csv-btn">Import CSV</button>
+        </div>
+        <input type="file" id="import-file" accept=".json,application/json" style="display:none;" />
+        <input type="file" id="import-csv-file" accept=".csv,text/csv" style="display:none;" />
         <div style="font-size:0.7rem;color:var(--muted);margin-top:7px;">
           CSV Import auto-detects <strong>Daylio</strong>, <strong>Letterboxd</strong>, <strong>Goodreads</strong> &amp; <strong>Huelet</strong> exports.
         </div>
