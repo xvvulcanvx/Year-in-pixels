@@ -945,7 +945,9 @@
     e.preventDefault();
     deferredInstallPrompt = e;
     const btn = document.getElementById('pwa-install-btn');
-    if (btn) btn.style.display = 'block';
+    const tip = document.getElementById('install-device-tip');
+    if (btn) btn.style.display = 'flex';
+    if (tip) tip.style.display = 'none';
   });
 
   // =========================================================
@@ -4893,11 +4895,6 @@
     setTimeout(() => startSpotlightTour(), 240);
   };
 
-  document.getElementById('replay-onboarding-btn').onclick = () => {
-    closeModal('backup-modal');
-    openOnboarding(true);
-  };
-
   // =========================================================
   // INTERACTIVE SPOTLIGHT WALKTHROUGH TOUR
   // =========================================================
@@ -5095,10 +5092,6 @@
     }
   };
   document.getElementById('tour-skip-btn').onclick = endSpotlightTour;
-  document.getElementById('start-tour-btn').onclick = () => {
-    closeModal('backup-modal');
-    setTimeout(() => startSpotlightTour(), 160);
-  };
   window.addEventListener('resize', () => { if (tourActive) positionTourStep(false); }, { passive: true });
   window.addEventListener('scroll', () => { if (tourActive) positionTourStep(false); }, { passive: true });
 
@@ -5267,8 +5260,8 @@
     const overdue = total >= 7 && (!lastBk || (Date.now() - lastBk) >= 14 * 86400000);
     btn.classList.toggle('has-badge', overdue);
     btn.title = overdue
-      ? 'Settings, Reminders & Backup (Backup recommended)'
-      : 'Settings, Reminders & Backup';
+      ? 'Settings (Backup recommended)'
+      : 'Settings';
   }
 
   let pendingRestoreData = null;
@@ -5279,17 +5272,73 @@
     if (card) card.style.display = 'none';
   }
 
+  function detectDevicePlatform() {
+    const ua = navigator.userAgent || '';
+    if (/iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+    if (/Android/i.test(ua)) return 'android';
+    return 'desktop';
+  }
+
+  function isStandalonePwa() {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+      || window.navigator.standalone === true;
+  }
+
+  function syncReminderDetailsUI() {
+    const details = document.getElementById('reminder-details');
+    if (details) details.style.display = state.prefs.reminderEnabled ? 'block' : 'none';
+  }
+
   function refreshBackupStatusLine() {
     const lastBk = state.prefs.lastBackupAt;
     const statusEl = document.getElementById('backup-status-line');
     if (!statusEl) return;
     if (lastBk) {
       const daysAgo = Math.floor((Date.now() - lastBk) / 86400000);
-      statusEl.textContent = daysAgo === 0 ? 'Last backed up: Today' : `Last backed up: ${daysAgo} ${daysAgo === 1 ? 'day' : 'days'} ago`;
-      statusEl.style.color = daysAgo >= 14 ? 'var(--accent)' : 'var(--muted)';
+      statusEl.textContent = daysAgo === 0 ? 'Backed up today' : `Last backed up ${daysAgo} ${daysAgo === 1 ? 'day' : 'days'} ago`;
+      statusEl.style.color = daysAgo >= 14 ? 'var(--accent)' : 'var(--text)';
     } else {
-      statusEl.textContent = 'Last backed up: Never — save a copy to iCloud Drive or Google Drive anytime';
+      statusEl.textContent = 'Not backed up yet';
       statusEl.style.color = 'var(--accent)';
+    }
+  }
+
+  function refreshDeviceSettingsHints() {
+    const platform = detectDevicePlatform();
+    const cloudHint = document.getElementById('backup-device-hint');
+    if (cloudHint) {
+      if (platform === 'ios') {
+        cloudHint.innerHTML = 'Tap <strong>Cloud Backup</strong> → <em>Save to Files → iCloud Drive</em>.';
+      } else if (platform === 'android') {
+        cloudHint.innerHTML = 'Tap <strong>Cloud Backup</strong> → <em>Save to Drive</em> (Google Drive).';
+      } else {
+        cloudHint.innerHTML = 'Saves a backup file you can store in <strong>iCloud Drive</strong> or <strong>Google Drive</strong>.';
+      }
+    }
+
+    const installBlock = document.getElementById('install-settings-block');
+    if (installBlock) {
+      if (isStandalonePwa()) {
+        installBlock.style.display = 'none';
+      } else {
+        installBlock.style.display = 'block';
+        const pwaBtn = document.getElementById('pwa-install-btn');
+        const tip = document.getElementById('install-device-tip');
+        if (deferredInstallPrompt && pwaBtn) {
+          pwaBtn.style.display = 'flex';
+          if (tip) tip.style.display = 'none';
+        } else if (tip) {
+          if (pwaBtn) pwaBtn.style.display = 'none';
+          tip.style.display = 'block';
+          if (platform === 'ios') {
+            tip.innerHTML = '<strong>Add to Home Screen:</strong> In Safari, tap <strong>Share</strong> → <strong>Add to Home Screen</strong> for full-screen offline use.';
+          } else if (platform === 'android') {
+            tip.innerHTML = '<strong>Install App:</strong> Tap your browser menu (<strong>⋮</strong>) → <strong>Install app</strong> or <strong>Add to Home screen</strong>.';
+          } else {
+            tip.innerHTML = '<strong>Install App:</strong> Open Huelet on your phone to add it to your Home Screen for full-screen offline use.';
+          }
+        }
+      }
     }
   }
 
@@ -5297,14 +5346,20 @@
     clearRestorePreview();
     document.getElementById('reminder-enabled').checked = !!state.prefs.reminderEnabled;
     document.getElementById('reminder-time').value = state.prefs.reminderTime || '21:00';
+    syncReminderDetailsUI();
     document.getElementById('storage-summary').textContent =
-      `Stored locally · ${state.topics.length} topics · ${PhotoVault.keys.size} cached ${PhotoVault.keys.size === 1 ? 'cover/photo' : 'covers & photos'}`;
+      `${state.topics.length} topics · ${PhotoVault.keys.size} saved ${PhotoVault.keys.size === 1 ? 'cover/photo' : 'covers & photos'}`;
     refreshBackupStatusLine();
+    refreshDeviceSettingsHints();
     openModal('backup-modal');
   };
 
   document.getElementById('reminder-enabled').onchange = (e) => {
-    state.prefs.reminderEnabled = e.target.checked; reminderDismissedSession = false; saveState(); render();
+    state.prefs.reminderEnabled = e.target.checked;
+    reminderDismissedSession = false;
+    syncReminderDetailsUI();
+    saveState();
+    render();
   };
   document.getElementById('reminder-time').onchange = (e) => {
     state.prefs.reminderTime = e.target.value || '21:00'; reminderDismissedSession = false; saveState(); render();
@@ -5341,7 +5396,7 @@
     deferredInstallPrompt.prompt();
     await deferredInstallPrompt.userChoice;
     deferredInstallPrompt = null;
-    document.getElementById('pwa-install-btn').style.display = 'none';
+    refreshDeviceSettingsHints();
   };
 
   document.getElementById('export-btn').onclick = async () => {
@@ -5392,33 +5447,6 @@
       btn.disabled = false;
       btn.textContent = origText;
     }
-  };
-
-  function csvCell(val) {
-    const s = String(val == null ? '' : val).replace(/"/g, '""');
-    return /[",\n\r]/.test(s) ? `"${s}"` : s;
-  }
-
-  document.getElementById('export-csv-btn').onclick = () => {
-    const year = state.currentYear;
-    const rows = [['Date', 'Topic', 'Status / Rating', 'Title / Song', 'Author / Artist', 'Note']];
-    state.topics.forEach(t => {
-      const optMap = {};
-      t.options.forEach(o => { optMap[o.id] = o.label; });
-      const yData = (state.entries[t.id] || {})[year] || {};
-      Object.keys(yData).sort().forEach(dk => {
-        const e = yData[dk];
-        const labels = (e.colors || []).map(cid => optMap[cid]).filter(Boolean).join('; ');
-        rows.push([`${year}-${dk}`, t.name, labels, e.highlight || '', e.creator || '', e.note || '']);
-      });
-    });
-    const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `huelet-${year}.csv`; a.click();
-    URL.revokeObjectURL(url);
-    showToast(`Exported ${rows.length - 1} rows to CSV`);
   };
 
   async function smartMergeBackup(importedRaw, importedPhotos) {
@@ -5575,243 +5603,6 @@
     closeModal('backup-modal');
     render();
     showToast('Backup restored!');
-  };
-
-  // =========================================================
-  // 1-TAP COMPETITOR CSV IMPORTER (Daylio, Letterboxd, Goodreads, Huelet)
-  // =========================================================
-  function parseCsvRows(text) {
-    const clean = String(text || '').replace(/^\uFEFF/, '');
-    const rows = [];
-    let row = [];
-    let field = '';
-    let inQuotes = false;
-    for (let i = 0; i < clean.length; i++) {
-      const ch = clean[i];
-      if (inQuotes) {
-        if (ch === '"' && clean[i + 1] === '"') { field += '"'; i++; }
-        else if (ch === '"') inQuotes = false;
-        else field += ch;
-      } else {
-        if (ch === '"') inQuotes = true;
-        else if (ch === ',') { row.push(field); field = ''; }
-        else if (ch === '\r') { /* ignore */ }
-        else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
-        else field += ch;
-      }
-    }
-    if (field.length || row.length) { row.push(field); rows.push(row); }
-    return rows.filter(r => r.some(c => c.trim() !== ''));
-  }
-
-  function parseFlexDate(raw) {
-    const s = String(raw || '').trim();
-    if (!s) return null;
-    // YYYY-MM-DD or YYYY/MM/DD
-    let m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
-    if (m) return { year: Number(m[1]), monthIndex: Number(m[2]) - 1, day: Number(m[3]) };
-    // MM/DD/YYYY
-    m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
-    if (m) return { year: Number(m[3]), monthIndex: Number(m[1]) - 1, day: Number(m[2]) };
-    const dt = new Date(s);
-    if (!isNaN(dt.getTime())) return { year: dt.getFullYear(), monthIndex: dt.getMonth(), day: dt.getDate() };
-    return null;
-  }
-
-  function ensureTopicByPreset(presetName, mediaType) {
-    let topic = state.topics.find(t => (mediaType && t.mediaType === mediaType) || t.name.toLowerCase() === presetName.toLowerCase());
-    if (topic) return topic;
-    const preset = TOPIC_PRESETS.find(p => p.name.toLowerCase() === presetName.toLowerCase()) || TOPIC_PRESETS[0];
-    topic = {
-      id: 'topic_' + Date.now() + '_' + Math.floor(Math.random() * 999),
-      name: preset.name,
-      multi: preset.multi,
-      mediaType: preset.mediaType || 'none',
-      options: JSON.parse(JSON.stringify(preset.options))
-    };
-    state.topics.push(topic);
-    return topic;
-  }
-
-  function pickOptionByFiveStar(topic, ratingNum) {
-    const r = Math.max(1, Math.min(5, Math.round(Number(ratingNum) || 0)));
-    if (!r || !topic.options.length) return topic.options[0] ? topic.options[0].id : null;
-    const exact = topic.options.find(o => getOptionRating(topic, o.id) === r);
-    if (exact) return exact.id;
-    // Assume options ordered highest -> lowest
-    const idx = Math.max(0, Math.min(topic.options.length - 1, 5 - r));
-    return topic.options[idx].id;
-  }
-
-  function importCompetitorCsv(text) {
-    const rows = parseCsvRows(text);
-    if (rows.length < 2) return { ok: false, msg: 'CSV file appears empty' };
-    const headers = rows[0].map(h => h.trim().toLowerCase());
-    const col = (names) => {
-      for (const n of names) {
-        const i = headers.indexOf(n);
-        if (i !== -1) return i;
-      }
-      return -1;
-    };
-
-    const isDaylio = col(['full_date']) !== -1 && col(['mood']) !== -1;
-    const isLetterboxd = (col(['watched date']) !== -1 || col(['letterboxd uri']) !== -1) && col(['name']) !== -1;
-    const isGoodreads = col(['title']) !== -1 && col(['author']) !== -1 && col(['my rating']) !== -1;
-    const isHuelet = col(['date']) !== -1 && col(['topic']) !== -1;
-
-    let sourceName = '';
-    let count = 0;
-    let lastYear = state.currentYear;
-    let lastTopicId = state.activeTopicId;
-
-    if (isLetterboxd) {
-      sourceName = 'Letterboxd';
-      const topic = ensureTopicByPreset('Movies & TV', 'movie');
-      lastTopicId = topic.id;
-      const iDate = col(['watched date', 'date']);
-      const iName = col(['name']);
-      const iYear = col(['year']);
-      const iRat = col(['rating']);
-      const iRev = col(['review', 'tags']);
-      for (let r = 1; r < rows.length; r++) {
-        const parsed = parseFlexDate(rows[r][iDate]);
-        const title = (rows[r][iName] || '').trim();
-        if (!parsed || !title) continue;
-        const optId = pickOptionByFiveStar(topic, rows[r][iRat]);
-        const dk = formatDateKey(parsed.monthIndex, parsed.day);
-        setEntry(topic.id, parsed.year, dk, {
-          colors: optId ? [optId] : [],
-          highlight: title,
-          creator: iYear !== -1 ? (rows[r][iYear] || '').trim() : '',
-          note: iRev !== -1 ? (rows[r][iRev] || '').trim() : '',
-          coverUrl: ''
-        });
-        lastYear = parsed.year;
-        count++;
-      }
-    } else if (isGoodreads) {
-      sourceName = 'Goodreads';
-      const topic = ensureTopicByPreset('Books', 'book');
-      lastTopicId = topic.id;
-      const iDate = col(['date read', 'date added']);
-      const iTitle = col(['title']);
-      const iAuth = col(['author']);
-      const iRat = col(['my rating']);
-      const iRev = col(['my review']);
-      for (let r = 1; r < rows.length; r++) {
-        const parsed = parseFlexDate(rows[r][iDate]);
-        const title = (rows[r][iTitle] || '').trim();
-        if (!parsed || !title) continue;
-        const optId = pickOptionByFiveStar(topic, rows[r][iRat]);
-        const dk = formatDateKey(parsed.monthIndex, parsed.day);
-        setEntry(topic.id, parsed.year, dk, {
-          colors: optId ? [optId] : [],
-          highlight: title,
-          creator: (rows[r][iAuth] || '').trim(),
-          note: iRev !== -1 ? (rows[r][iRev] || '').trim() : '',
-          coverUrl: ''
-        });
-        lastYear = parsed.year;
-        count++;
-      }
-    } else if (isDaylio) {
-      sourceName = 'Daylio';
-      const topic = ensureTopicByPreset('Mood', 'none');
-      lastTopicId = topic.id;
-      const iDate = col(['full_date']);
-      const iMood = col(['mood']);
-      const iNote = col(['note']);
-      const iNoteTitle = col(['note_title']);
-      const iActs = col(['activities']);
-      const moodMap = (rawMood) => {
-        const m = String(rawMood || '').toLowerCase();
-        if (/(rad|amazing|great|ecstatic|awesome|5)/.test(m)) return topic.options[0] && topic.options[0].id;
-        if (/(good|happy|calm|nice|4)/.test(m)) return (topic.options[1] || topic.options[0]).id;
-        if (/(meh|okay|ok|neutral|average|3)/.test(m)) return (topic.options[2] || topic.options[0]).id;
-        if (/(bad|tired|low|sad|down|2)/.test(m)) return (topic.options[3] || topic.options[topic.options.length - 1]).id;
-        return (topic.options[4] || topic.options[topic.options.length - 1]).id;
-      };
-      for (let r = 1; r < rows.length; r++) {
-        const parsed = parseFlexDate(rows[r][iDate]);
-        if (!parsed) continue;
-        const optId = moodMap(rows[r][iMood]);
-        const dk = formatDateKey(parsed.monthIndex, parsed.day);
-        const noteParts = [
-          iNoteTitle !== -1 ? (rows[r][iNoteTitle] || '').trim() : '',
-          iNote !== -1 ? (rows[r][iNote] || '').trim() : '',
-          iActs !== -1 && (rows[r][iActs] || '').trim() ? `Activities: ${rows[r][iActs].trim()}` : ''
-        ].filter(Boolean);
-        setEntry(topic.id, parsed.year, dk, {
-          colors: optId ? [optId] : [],
-          highlight: '',
-          creator: '',
-          note: noteParts.join('\n'),
-          coverUrl: ''
-        });
-        lastYear = parsed.year;
-        count++;
-      }
-    } else if (isHuelet) {
-      sourceName = 'Huelet CSV';
-      const iDate = col(['date']);
-      const iTopic = col(['topic']);
-      const iStatus = col(['status / rating', 'status']);
-      const iTitle = col(['title / song', 'title / highlight', 'title']);
-      const iCreator = col(['author / artist', 'creator']);
-      const iNote = col(['note']);
-      for (let r = 1; r < rows.length; r++) {
-        const parsed = parseFlexDate(rows[r][iDate]);
-        const tName = (rows[r][iTopic] || '').trim();
-        if (!parsed || !tName) continue;
-        const topic = ensureTopicByPreset(tName, null);
-        lastTopicId = topic.id;
-        const rawStatus = iStatus !== -1 ? (rows[r][iStatus] || '').trim() : '';
-        const matchedIds = rawStatus.split(';').map(s => s.trim().toLowerCase()).filter(Boolean).map(lbl => {
-          const found = topic.options.find(o => o.label.toLowerCase() === lbl || o.label.toLowerCase().includes(lbl));
-          return found ? found.id : null;
-        }).filter(Boolean);
-        const dk = formatDateKey(parsed.monthIndex, parsed.day);
-        setEntry(topic.id, parsed.year, dk, {
-          colors: matchedIds.length ? matchedIds : (topic.options[0] ? [topic.options[0].id] : []),
-          highlight: iTitle !== -1 ? (rows[r][iTitle] || '').trim() : '',
-          creator: iCreator !== -1 ? (rows[r][iCreator] || '').trim() : '',
-          note: iNote !== -1 ? (rows[r][iNote] || '').trim() : '',
-          coverUrl: ''
-        });
-        lastYear = parsed.year;
-        count++;
-      }
-    } else {
-      return { ok: false, msg: 'Unrecognized CSV format (supports Daylio, Letterboxd, Goodreads & Huelet)' };
-    }
-
-    if (count > 0) {
-      state.currentYear = lastYear;
-      state.activeTopicId = lastTopicId;
-      saveState();
-      seedAchievedMilestones();
-      render();
-    }
-    return { ok: count > 0, count, sourceName, msg: count > 0 ? `Imported ${count} entries from ${sourceName}!` : 'No dated entries found in CSV' };
-  }
-
-  document.getElementById('import-csv-btn').onclick = () => document.getElementById('import-csv-file').click();
-  document.getElementById('import-csv-file').onchange = (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const res = importCompetitorCsv(ev.target.result);
-        if (res.ok) closeModal('backup-modal');
-        showToast(res.msg);
-      } catch (err) {
-        showToast('Could not import CSV file');
-      }
-    };
-    reader.readAsText(file);
   };
 
   // =========================================================
