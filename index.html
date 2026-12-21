@@ -61,15 +61,6 @@
       </div>
     </header>
 
-    <!-- Gentle Evening Check-In Banner -->
-    <div class="reminder-banner" id="reminder-banner" role="region" aria-label="Daily Check-In Reminder">
-      <span id="reminder-banner-text">Time for your daily pixel check-in.</span>
-      <div class="reminder-banner-actions">
-        <button class="reminder-log-btn" id="reminder-log-now">Log Today</button>
-        <button class="reminder-dismiss-btn" id="reminder-dismiss" aria-label="Dismiss reminder">×</button>
-      </div>
-    </div>
-
     <!-- Automatic Monthly Drop Recap Banner -->
     <div class="reminder-banner monthly-drop-banner" id="monthly-drop-banner" role="region" aria-label="Monthly Wrap-Up Ready">
       <span id="monthly-drop-text">✨ Your monthly wrap-up on Huelet is ready.</span>
@@ -521,29 +512,6 @@
       <div class="modal-header">
         <h2 id="backup-modal-title">Settings</h2>
         <button class="close-btn" data-close="backup-modal" aria-label="Close">×</button>
-      </div>
-
-      <!-- Reminders Group (Progressive Disclosure) -->
-      <div class="settings-section-label">Reminders</div>
-      <div class="settings-card">
-        <div class="settings-list-row">
-          <div class="settings-row-copy">
-            <label for="reminder-enabled" class="settings-row-title">Daily Check-In</label>
-            <div class="settings-row-sub">In-app banner if you haven't logged yet</div>
-          </div>
-          <label class="ios-switch" aria-label="Toggle Daily Check-In reminder">
-            <input type="checkbox" id="reminder-enabled" />
-            <span class="ios-slider"></span>
-          </label>
-        </div>
-
-        <div class="reminder-details" id="reminder-details" style="display:none;">
-          <div class="settings-divider"></div>
-          <div class="settings-list-row">
-            <label for="reminder-time" class="settings-row-title" style="font-weight:500;">Check-In Time</label>
-            <input type="time" id="reminder-time" class="settings-time-pill" value="21:00" />
-          </div>
-        </div>
       </div>
 
       <!-- Cloud Backup Group -->

@@ -1448,25 +1448,9 @@
       todayLabel.textContent = 'Log Today';
     }
 
-    const remBanner = document.getElementById('reminder-banner');
-    let remVisible = false;
-    if (state.prefs.reminderEnabled && !reminderDismissedSession && validTodayColors.length === 0) {
-      const [rh, rm] = (state.prefs.reminderTime || '21:00').split(':').map(Number);
-      if (now.getHours() * 60 + now.getMinutes() >= rh * 60 + rm) {
-        document.getElementById('reminder-banner-text').textContent =
-          `Evening check-in: log today's ${topic.name} pixel to keep your streak going.`;
-        remBanner.classList.add('show');
-        remVisible = true;
-      } else {
-        remBanner.classList.remove('show');
-      }
-    } else {
-      remBanner.classList.remove('show');
-    }
-
     // Automatic Monthly Drop Recap Banner (shows when prior completed month has >= 8 logs & not dismissed)
     const dropBanner = document.getElementById('monthly-drop-banner');
-    const recap = !remVisible ? getMonthlyRecapCandidate(topic, stats) : null;
+    const recap = getMonthlyRecapCandidate(topic, stats);
     if (recap) {
       const hasSong = Boolean(getMonthlySong(recap.year, recap.monthIndex));
       document.getElementById('monthly-drop-text').textContent = hasSong
@@ -3119,11 +3103,6 @@
   }
 
   document.getElementById('log-today-btn').onclick = () => openTodayCapsule();
-  document.getElementById('reminder-log-now').onclick = () => openTodayCapsule();
-  document.getElementById('reminder-dismiss').onclick = () => {
-    reminderDismissedSession = true;
-    document.getElementById('reminder-banner').classList.remove('show');
-  };
   document.getElementById('jump-today-year').onclick = () => {
     const nowYear = new Date().getFullYear();
     if (state.currentYear !== nowYear) activePartnerId = null;
@@ -5284,11 +5263,6 @@
       || window.navigator.standalone === true;
   }
 
-  function syncReminderDetailsUI() {
-    const details = document.getElementById('reminder-details');
-    if (details) details.style.display = state.prefs.reminderEnabled ? 'block' : 'none';
-  }
-
   function refreshBackupStatusLine() {
     const lastBk = state.prefs.lastBackupAt;
     const statusEl = document.getElementById('backup-status-line');
@@ -5344,25 +5318,11 @@
 
   document.getElementById('backup-btn').onclick = () => {
     clearRestorePreview();
-    document.getElementById('reminder-enabled').checked = !!state.prefs.reminderEnabled;
-    document.getElementById('reminder-time').value = state.prefs.reminderTime || '21:00';
-    syncReminderDetailsUI();
     document.getElementById('storage-summary').textContent =
       `${state.topics.length} topics · ${PhotoVault.keys.size} saved ${PhotoVault.keys.size === 1 ? 'cover/photo' : 'covers & photos'}`;
     refreshBackupStatusLine();
     refreshDeviceSettingsHints();
     openModal('backup-modal');
-  };
-
-  document.getElementById('reminder-enabled').onchange = (e) => {
-    state.prefs.reminderEnabled = e.target.checked;
-    reminderDismissedSession = false;
-    syncReminderDetailsUI();
-    saveState();
-    render();
-  };
-  document.getElementById('reminder-time').onchange = (e) => {
-    state.prefs.reminderTime = e.target.value || '21:00'; reminderDismissedSession = false; saveState(); render();
   };
 
   document.getElementById('pwa-install-btn').onclick = async () => {
