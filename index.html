@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=37" />
 </head>
 <body>
   <div class="app-shell">
@@ -27,7 +27,6 @@
         </div>
         <div class="brand-text">
           <h1>Huelet</h1>
-          <span class="brand-sub"><span class="status-dot"></span>100% Offline</span>
         </div>
       </div>
 
@@ -41,16 +40,6 @@
             <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
           </button>
         </div>
-
-        <button class="icon-btn" id="appearance-btn" title="Themes & Pixel Style" aria-label="Themes and Pixel Style">
-          <svg viewBox="0 0 24 24">
-            <circle cx="13.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/>
-            <circle cx="17.5" cy="10.5" r=".9" fill="currentColor" stroke="none"/>
-            <circle cx="8.5" cy="7.5" r=".9" fill="currentColor" stroke="none"/>
-            <circle cx="6.5" cy="12.5" r=".9" fill="currentColor" stroke="none"/>
-            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.68 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/>
-          </svg>
-        </button>
 
         <button class="icon-btn" id="backup-btn" title="Settings" aria-label="Settings">
           <svg viewBox="0 0 24 24">
@@ -188,7 +177,7 @@
               <button type="button" class="text-link" id="mcal-this-month">This Month</button>
             </div>
           </div>
-          <div class="mcal-weekdays">
+          <div class="mcal-weekdays" id="mcal-weekdays">
             <div class="mcal-wd">Sun</div><div class="mcal-wd">Mon</div><div class="mcal-wd">Tue</div>
             <div class="mcal-wd">Wed</div><div class="mcal-wd">Thu</div><div class="mcal-wd">Fri</div><div class="mcal-wd">Sat</div>
           </div>
@@ -514,6 +503,63 @@
         <button class="close-btn" data-close="backup-modal" aria-label="Close">×</button>
       </div>
 
+      <!-- Profile & Appearance Group -->
+      <div class="settings-section-label">General</div>
+      <div class="settings-card">
+        <div class="settings-list-row">
+          <label for="settings-display-name" class="settings-row-title" style="font-weight:500;">Your Name</label>
+          <input type="text" id="settings-display-name" class="settings-inline-input" placeholder="e.g. Alex" maxlength="32" />
+        </div>
+        <div class="settings-divider"></div>
+        <button type="button" class="settings-nav-row" id="open-appearance-btn">
+          <span class="settings-nav-left">
+            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="13.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/>
+              <circle cx="17.5" cy="10.5" r=".9" fill="currentColor" stroke="none"/>
+              <circle cx="8.5" cy="7.5" r=".9" fill="currentColor" stroke="none"/>
+              <circle cx="6.5" cy="12.5" r=".9" fill="currentColor" stroke="none"/>
+              <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.68 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/>
+            </svg>
+            <span>Appearance</span>
+          </span>
+          <span class="settings-nav-right">
+            <span class="settings-nav-val" id="settings-appearance-summary">Obsidian · Rounded</span>
+            <span class="settings-chevron">›</span>
+          </span>
+        </button>
+      </div>
+
+      <!-- Preferences Group -->
+      <div class="settings-section-label">Preferences</div>
+      <div class="settings-card">
+        <div class="settings-list-row">
+          <span class="settings-row-title" style="font-weight:500;cursor:default;">Week Starts On</span>
+          <div class="settings-seg" role="group" aria-label="Week starts on">
+            <button type="button" class="settings-seg-btn" id="pref-week-sun" data-week="sun">Sun</button>
+            <button type="button" class="settings-seg-btn" id="pref-week-mon" data-week="mon">Mon</button>
+          </div>
+        </div>
+        <div class="settings-divider"></div>
+        <div class="settings-list-row">
+          <span class="settings-row-title" style="font-weight:500;cursor:default;">Default View</span>
+          <div class="settings-seg" role="group" aria-label="Default view">
+            <button type="button" class="settings-seg-btn" id="pref-view-grid" data-view="grid">Year</button>
+            <button type="button" class="settings-seg-btn" id="pref-view-month" data-view="month">Month</button>
+          </div>
+        </div>
+        <div class="settings-divider"></div>
+        <div class="settings-list-row">
+          <div class="settings-row-copy">
+            <label for="pref-haptics-toggle" class="settings-row-title" style="font-weight:500;">Haptic Feedback</label>
+            <div class="settings-row-sub">Subtle tap vibration on pixels</div>
+          </div>
+          <label class="ios-switch" aria-label="Toggle Haptic Feedback">
+            <input type="checkbox" id="pref-haptics-toggle" checked />
+            <span class="ios-slider"></span>
+          </label>
+        </div>
+      </div>
+
       <!-- Cloud Backup Group -->
       <div class="settings-section-label">Backup &amp; Restore</div>
       <div class="settings-card">
@@ -570,6 +616,19 @@
             <span class="settings-chevron">›</span>
           </button>
           <div class="install-device-row" id="install-device-tip"></div>
+        </div>
+      </div>
+
+      <!-- Danger Zone (Reset Data) -->
+      <div class="settings-danger-wrap">
+        <button type="button" class="settings-danger-btn" id="erase-data-btn">Erase All Data…</button>
+        <div class="erase-confirm-card" id="erase-confirm-card" style="display:none;">
+          <div class="erase-confirm-title">Erase everything on this device?</div>
+          <div class="erase-confirm-sub">This permanently deletes all topics, logged days, notes, and saved covers/photos. Back up first if you want to keep a copy.</div>
+          <div class="btn-row" style="margin-top:9px;">
+            <button type="button" class="btn btn-secondary" id="erase-cancel-btn">Cancel</button>
+            <button type="button" class="btn btn-danger" id="erase-confirm-btn">Erase Everything</button>
+          </div>
         </div>
       </div>
 
@@ -728,6 +787,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js"></script>
+  <script src="./app.js?v=37"></script>
 </body>
 </html>

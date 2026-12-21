@@ -298,6 +298,21 @@
           tx.onerror = () => resolve();
         } catch (e) { resolve(); }
       });
+    },
+
+    async clearAll() {
+      const db = await this.open();
+      this.keys.clear();
+      this.cache.clear();
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(PHOTO_STORE, 'readwrite');
+          tx.objectStore(PHOTO_STORE).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (e) { resolve(); }
+      });
     }
   };
 
@@ -739,6 +754,9 @@
         celebratedMilestones: [],
         onboarded: false,
         displayName: '',
+        weekStart: 'sun',     // 'sun' | 'mon'
+        defaultView: 'grid',  // 'grid' | 'month'
+        haptics: true,
         reminderEnabled: false,
         reminderTime: '21:00',
         lastBackupAt: null
@@ -776,6 +794,9 @@
     if (!Array.isArray(s.prefs.celebratedMilestones)) s.prefs.celebratedMilestones = [];
     if (typeof s.prefs.onboarded !== 'boolean') s.prefs.onboarded = false;
     if (typeof s.prefs.displayName !== 'string') s.prefs.displayName = '';
+    if (s.prefs.weekStart !== 'sun' && s.prefs.weekStart !== 'mon') s.prefs.weekStart = 'sun';
+    if (s.prefs.defaultView !== 'grid' && s.prefs.defaultView !== 'month') s.prefs.defaultView = 'grid';
+    if (typeof s.prefs.haptics !== 'boolean') s.prefs.haptics = true;
     if (typeof s.prefs.reminderEnabled !== 'boolean') s.prefs.reminderEnabled = false;
     if (typeof s.prefs.reminderTime !== 'string') s.prefs.reminderTime = '21:00';
     if (s.prefs.lastBackupAt !== null && typeof s.prefs.lastBackupAt !== 'number') s.prefs.lastBackupAt = null;
@@ -807,7 +828,7 @@
   let lastPoppedKey = null;
   let toastTimer = null;
   let insightsTab = 'overview';
-  let viewMode = 'grid'; // 'grid' | 'month' | 'shelf'
+  let viewMode = state.prefs.defaultView === 'month' ? 'month' : 'grid'; // 'grid' | 'month' | 'shelf'
   let focusedMonth = new Date().getMonth();
   let shelfFilterOptId = 'all';
   let shelfSortBy = 'newest';
@@ -827,9 +848,19 @@
   }
 
   function hapticTap(ms = 10) {
+    if (!state.prefs.haptics) return;
     try {
       if (navigator.vibrate) navigator.vibrate(ms);
     } catch (e) {}
+  }
+
+  function getWeekdayOrder() {
+    return state.prefs.weekStart === 'mon' ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
+  }
+
+  function getMonthStartOffset(year, monthIdx) {
+    const dow = new Date(year, monthIdx, 1).getDay(); // 0=Sun..6=Sat
+    return state.prefs.weekStart === 'mon' ? (dow + 6) % 7 : dow;
   }
 
   let activeUndoFn = null;
@@ -1815,7 +1846,11 @@
     const optMap = {};
     topic.options.forEach(o => { optMap[o.id] = o; });
 
-    const firstDow = new Date(year, m, 1).getDay();
+    const wdRow = document.getElementById('mcal-weekdays');
+    if (wdRow) {
+      wdRow.innerHTML = getWeekdayOrder().map(i => `<div class="mcal-wd">${WEEKDAYS[i]}</div>`).join('');
+    }
+    const firstDow = getMonthStartOffset(year, m);
     const totalDays = new Date(year, m + 1, 0).getDate();
 
     // Fetch all covers for the month in parallel so rapid month navigation never races or flickers
@@ -2547,7 +2582,8 @@
         <span style="font-size:0.7rem;color:var(--muted);">${bestWdVal > 0 ? `Peak: ${WEEKDAYS[bestWd]}` : 'No logs yet'}</span>
       </div>
       <div class="weekday-grid">
-        ${stats.weekdayCounts.map((v, i) => {
+        ${getWeekdayOrder().map(i => {
+          const v = stats.weekdayCounts[i] || 0;
           const h = v > 0 ? Math.max(14, Math.round((v / wdMax) * 100)) : 0;
           return `<div class="wd-col" title="${WEEKDAYS[i]}: ${pluralDays(v)}"><div class="wd-bar-wrap"><div class="wd-bar" style="height:${h}%;"></div></div><span class="wd-lbl">${WEEKDAYS_1[i]}</span></div>`;
         }).join('')}
@@ -4019,7 +4055,7 @@
     } else {
       const innerPad = format === 'story' ? 48 : 36;
       const headerH = 44;
-      const firstDow = new Date(year, monthIdx, 1).getDay();
+      const firstDow = getMonthStartOffset(year, monthIdx);
       const totalDays = new Date(year, monthIdx + 1, 0).getDate();
       const totalRows = Math.ceil((firstDow + totalDays) / 7);
       const availW = cardW - innerPad * 2;
@@ -4034,8 +4070,9 @@
       ctx.fillStyle = theme.muted;
       ctx.font = `700 ${format === 'story' ? 24 : 20}px ${font}`;
       ctx.textAlign = 'center';
+      const posterWdOrder = getWeekdayOrder();
       for (let c = 0; c < 7; c++) {
-        ctx.fillText(WEEKDAYS[c], startX + c * (cellSize + gap) + cellSize / 2, cardTop + innerPad);
+        ctx.fillText(WEEKDAYS[posterWdOrder[c]], startX + c * (cellSize + gap) + cellSize / 2, cardTop + innerPad);
       }
 
       for (let d = 1; d <= totalDays; d++) {
@@ -4691,7 +4728,11 @@
     }
   }
 
-  document.getElementById('appearance-btn').onclick = () => { renderAppearanceModal(); openModal('appearance-modal'); };
+  document.getElementById('open-appearance-btn').onclick = () => {
+    closeModal('backup-modal');
+    renderAppearanceModal();
+    openModal('appearance-modal');
+  };
 
   // =========================================================
   // 2-STEP FIRST-TIME WELCOME ONBOARDING (With 4-Day Kickstart)
@@ -4914,11 +4955,11 @@
       desc: 'Watch your streaks, monthly rhythm, and cross-topic Patterns unlock automatically as you log — showing what actually boosts your best days.'
     },
     {
-      selectors: ['#appearance-btn'],
+      selectors: ['#backup-btn'],
       radius: 12,
       pad: 6,
-      title: 'Make It Feel Like Yours',
-      desc: 'Customize your Theme, Pixel Shape (Rounded, Square, Dots), Fill Animation, or toggle the Colorblind-Safe Palette anytime.'
+      title: 'Settings, Themes & Backup',
+      desc: 'Tap the gear icon anytime to change your Theme, Pixel Shape, Fill Animation, Week Start, or save a Cloud Backup.'
     }
   ];
 
@@ -5316,13 +5357,96 @@
     }
   }
 
+  function syncSettingsPreferencesUI() {
+    const nameInput = document.getElementById('settings-display-name');
+    if (nameInput) nameInput.value = state.prefs.displayName || '';
+
+    const themeObj = THEMES.find(t => t.id === state.prefs.theme) || THEMES[0];
+    const shapeObj = PIXEL_STYLES.find(p => p.id === state.prefs.pixelStyle) || PIXEL_STYLES[0];
+    const appSummary = document.getElementById('settings-appearance-summary');
+    if (appSummary) appSummary.textContent = `${themeObj.name} · ${shapeObj.name}`;
+
+    document.getElementById('pref-week-sun').classList.toggle('active', state.prefs.weekStart !== 'mon');
+    document.getElementById('pref-week-mon').classList.toggle('active', state.prefs.weekStart === 'mon');
+    document.getElementById('pref-view-grid').classList.toggle('active', state.prefs.defaultView !== 'month');
+    document.getElementById('pref-view-month').classList.toggle('active', state.prefs.defaultView === 'month');
+
+    const hapToggle = document.getElementById('pref-haptics-toggle');
+    if (hapToggle) hapToggle.checked = state.prefs.haptics !== false;
+
+    const eraseCard = document.getElementById('erase-confirm-card');
+    if (eraseCard) eraseCard.style.display = 'none';
+  }
+
   document.getElementById('backup-btn').onclick = () => {
     clearRestorePreview();
+    syncSettingsPreferencesUI();
     document.getElementById('storage-summary').textContent =
       `${state.topics.length} topics · ${PhotoVault.keys.size} saved ${PhotoVault.keys.size === 1 ? 'cover/photo' : 'covers & photos'}`;
     refreshBackupStatusLine();
     refreshDeviceSettingsHints();
     openModal('backup-modal');
+  };
+
+  document.getElementById('settings-display-name').oninput = (e) => {
+    state.prefs.displayName = e.target.value;
+    const partnerNameInput = document.getElementById('my-display-name');
+    if (partnerNameInput) partnerNameInput.value = e.target.value;
+    saveState();
+  };
+
+  ['pref-week-sun', 'pref-week-mon'].forEach(id => {
+    document.getElementById(id).onclick = (e) => {
+      state.prefs.weekStart = e.currentTarget.dataset.week === 'mon' ? 'mon' : 'sun';
+      saveState();
+      syncSettingsPreferencesUI();
+      render();
+    };
+  });
+
+  ['pref-view-grid', 'pref-view-month'].forEach(id => {
+    document.getElementById(id).onclick = (e) => {
+      const next = e.currentTarget.dataset.view === 'month' ? 'month' : 'grid';
+      state.prefs.defaultView = next;
+      viewMode = next;
+      saveState();
+      syncSettingsPreferencesUI();
+      render();
+    };
+  });
+
+  document.getElementById('pref-haptics-toggle').onchange = (e) => {
+    state.prefs.haptics = e.target.checked;
+    saveState();
+    if (state.prefs.haptics) hapticTap(12);
+  };
+
+  document.getElementById('erase-data-btn').onclick = () => {
+    const card = document.getElementById('erase-confirm-card');
+    const willOpen = card.style.display === 'none';
+    card.style.display = willOpen ? 'block' : 'none';
+    if (willOpen) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  document.getElementById('erase-cancel-btn').onclick = () => {
+    document.getElementById('erase-confirm-card').style.display = 'none';
+  };
+
+  document.getElementById('erase-confirm-btn').onclick = async () => {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    await PhotoVault.clearAll();
+    state = defaultState();
+    state.prefs.onboarded = true;
+    saveState();
+    quickPaintOptionId = null;
+    activePartnerId = null;
+    shelfFilterOptId = 'all';
+    viewMode = 'grid';
+    clearRestorePreview();
+    applyPreferences();
+    closeModal('backup-modal');
+    render();
+    showToast('All data erased');
   };
 
   document.getElementById('pwa-install-btn').onclick = async () => {
