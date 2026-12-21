@@ -5365,32 +5365,6 @@
     state.prefs.reminderTime = e.target.value || '21:00'; reminderDismissedSession = false; saveState(); render();
   };
 
-  document.getElementById('download-ics-btn').onclick = () => {
-    const [hh, mm] = (state.prefs.reminderTime || '21:00').split(':');
-    const now = new Date();
-    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const startLocal = `${ymd}T${hh.padStart(2, '0')}${mm.padStart(2, '0')}00`;
-    const endHour = String((Number(hh) + (Number(mm) >= 55 ? 1 : 0)) % 24).padStart(2, '0');
-    const endMin = String((Number(mm) + 5) % 60).padStart(2, '0');
-    const appUrl = location.href.split('#')[0];
-
-    const ics = [
-      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Huelet//Offline Tracker//EN',
-      'BEGIN:VEVENT', `UID:huelet-daily-${Date.now()}@offline`,
-      `DTSTART:${startLocal}`, `DTEND:${ymd}T${endHour}${endMin}00`, 'RRULE:FREQ=DAILY',
-      'SUMMARY:Huelet — Log Today\'s Pixel', `DESCRIPTION:Take 5 seconds to log your day on Huelet: ${appUrl}`,
-      'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:Huelet — Log Today\'s Pixel', 'END:VALARM',
-      'END:VEVENT', 'END:VCALENDAR'
-    ].join('\r\n');
-
-    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = 'huelet-daily-reminder.ics'; a.click();
-    URL.revokeObjectURL(url);
-    showToast('Calendar reminder (.ics) downloaded!');
-  };
-
   document.getElementById('pwa-install-btn').onclick = async () => {
     if (!deferredInstallPrompt) return;
     deferredInstallPrompt.prompt();

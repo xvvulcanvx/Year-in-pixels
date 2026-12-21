@@ -1,4 +1,4 @@
-const CACHE_NAME = 'huelet-v34';
+const CACHE_NAME = 'huelet-v35';
 const CORE_ASSETS = [
   './',
   './index.html',
