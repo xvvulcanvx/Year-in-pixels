@@ -5672,8 +5672,7 @@
   // =========================================================
   let timelapseRecording = false;
   let timelapsePreview = null;
-  let timelapseStyle = 'pop';       // 'pop' | 'slam' | 'flip' | 'scrapbook' | 'wave'
-  let timelapseSpeed = 'aesthetic'; // 'aesthetic' | 'snappy'
+  let timelapseStyle = 'pop'; // 'pop' | 'slam' | 'flip' | 'scrapbook' | 'wave'
 
   document.querySelectorAll('#tl-style-pills .tl-style-pill').forEach(btn => {
     btn.onclick = () => {
@@ -5681,16 +5680,6 @@
       document.querySelectorAll('#tl-style-pills .tl-style-pill').forEach(b => {
         b.classList.toggle('active', b.dataset.style === timelapseStyle);
       });
-      clearTimelapsePreview();
-      hapticTap(6);
-    };
-  });
-
-  ['tl-speed-aesthetic', 'tl-speed-snappy'].forEach(id => {
-    document.getElementById(id).onclick = (e) => {
-      timelapseSpeed = e.currentTarget.dataset.speed === 'snappy' ? 'snappy' : 'aesthetic';
-      document.getElementById('tl-speed-aesthetic').classList.toggle('active', timelapseSpeed === 'aesthetic');
-      document.getElementById('tl-speed-snappy').classList.toggle('active', timelapseSpeed === 'snappy');
       clearTimelapsePreview();
       hapticTap(6);
     };
@@ -5751,8 +5740,8 @@
       const yearData = (state.entries[topic.id] || {})[year] || {};
       const validIds = new Set(topic.options.map(o => o.id));
 
-      // Pre-validate & pre-cache assets per scope so every frame renders flicker-free at 30fps!
-      const speedMult = timelapseSpeed === 'snappy' ? 0.62 : 1.0;
+      // Pre-validate & pre-cache assets per scope so every frame renders flicker-free at 30fps (Aesthetic pacing)
+      const speedMult = 1.0;
       const style = timelapseStyle || 'pop';
       const perPage = format === 'story' ? 12 : 8;
       let allCollageItems = [];

@@ -4795,7 +4795,7 @@ input[type="color"] {
 }
 
 /* =========================================================
-   TIMELAPSE STYLE & PACING CONTROLS (Poster Studio)
+   TIMELAPSE STYLE CONTROLS (Poster Studio)
    ========================================================= */
 .tl-controls-box {
   background: var(--surface-2);
@@ -4803,36 +4803,6 @@ input[type="color"] {
   border-radius: 12px;
   padding: 8px 10px;
   margin-bottom: 10px;
-}
-.tl-controls-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 7px;
-}
-.tl-speed-seg {
-  display: inline-flex;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 2px;
-  gap: 2px;
-}
-.tl-speed-btn {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.68rem;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.tl-speed-btn.active {
-  background: var(--accent);
-  color: var(--accent-text);
 }
 .tl-style-pills {
   display: flex;
