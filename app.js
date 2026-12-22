@@ -8773,41 +8773,15 @@
   document.getElementById('topic-move-left-btn').onclick = () => moveEditingTopic(-1);
   document.getElementById('topic-move-right-btn').onclick = () => moveEditingTopic(1);
 
-  function defaultRatedOptionsForMode(mode) {
-    const preset = TOPIC_PRESETS.find(p => p.mediaType === mode)
-      || TOPIC_PRESETS.find(p => p.mediaType === 'rated');
-    const base = preset ? preset.options : [
-      { label: '5/5 · Best',  color: HUELET_SCORE_COLORS[5] },
-      { label: '4/5 · Great', color: HUELET_SCORE_COLORS[4] },
-      { label: '3/5 · Solid', color: HUELET_SCORE_COLORS[3] },
-      { label: '2/5 · Weak',  color: HUELET_SCORE_COLORS[2] },
-      { label: '1/5 · Bad',   color: HUELET_SCORE_COLORS[1] }
-    ];
-    return base.map((o, i) => ({
-      id: 'opt_' + Date.now() + '_' + i,
-      label: o.label,
-      color: o.color
-    }));
-  }
+  let draftMediaType = 'none';
 
-  function syncTopicModeControls(autoSeedScale = false) {
-    const mode = document.getElementById('topic-media-select').value || 'none';
-    const isRatedMode = mode !== 'none';
+  function syncTopicModeControls() {
+    const isRatedMode = draftMediaType !== 'none';
     const multiWrap = document.getElementById('topic-multi-wrap');
     const multiCheck = document.getElementById('topic-multi-check');
     if (multiWrap) multiWrap.style.display = isRatedMode ? 'none' : 'flex';
     if (isRatedMode && multiCheck) multiCheck.checked = false;
-
-    if (autoSeedScale && isRatedMode) {
-      const already5Scale = draftOptions.length === 5 && draftOptions.every((o, i) => String(o.label || '').includes(`${5 - i}/5`));
-      if (!already5Scale) {
-        draftOptions = defaultRatedOptionsForMode(mode);
-        renderTopicOptionsEditor();
-      }
-    }
   }
-
-  document.getElementById('topic-media-select').onchange = () => syncTopicModeControls(true);
 
   function openTopicModal(topicId) {
     editingTopicId = topicId;
@@ -8821,7 +8795,7 @@
 
     if (isNew) {
       document.getElementById('topic-name-input').value = '';
-      document.getElementById('topic-media-select').value = 'none';
+      draftMediaType = 'none';
       document.getElementById('topic-multi-check').checked = false;
       draftOptions = [
         { id: 'opt_' + Date.now() + '_1', label: 'Completed', color: '#2ea87e' },
@@ -8831,12 +8805,12 @@
     } else {
       const topic = state.topics.find(t => t.id === topicId);
       document.getElementById('topic-name-input').value = topic.name;
-      document.getElementById('topic-media-select').value = topic.mediaType || 'none';
+      draftMediaType = topic.mediaType || 'none';
       document.getElementById('topic-multi-check').checked = !!topic.multi;
       draftOptions = JSON.parse(JSON.stringify(topic.options));
     }
 
-    syncTopicModeControls(false);
+    syncTopicModeControls();
     renderTopicOptionsEditor();
     openModal('topic-modal');
   }
@@ -8850,13 +8824,14 @@
       b.className = 'preset-btn';
       b.textContent = p.name;
       b.onclick = () => {
+        wrap.querySelectorAll('.preset-btn').forEach(btn => btn.classList.toggle('active', btn === b));
         document.getElementById('topic-name-input').value = p.mediaType === 'rated' ? '' : p.name;
-        document.getElementById('topic-media-select').value = p.mediaType || 'none';
+        draftMediaType = p.mediaType || 'none';
         document.getElementById('topic-multi-check').checked = p.multi;
         draftOptions = p.options.map((o, i) => ({
           id: 'opt_' + Date.now() + '_' + i, label: o.label, color: o.color
         }));
-        syncTopicModeControls(false);
+        syncTopicModeControls();
         renderTopicOptionsEditor();
         if (p.mediaType === 'rated') document.getElementById('topic-name-input').focus();
       };
@@ -8907,7 +8882,7 @@
 
   document.getElementById('save-topic-btn').onclick = () => {
     const name = document.getElementById('topic-name-input').value.trim() || 'Untitled Topic';
-    const mediaType = document.getElementById('topic-media-select').value || 'none';
+    const mediaType = draftMediaType || 'none';
     const multi = document.getElementById('topic-multi-check').checked;
     const cleanOptions = draftOptions.filter(o => o.label.trim()).map(o => ({ id: o.id, label: o.label.trim(), color: o.color }));
     if (!cleanOptions.length) return;
