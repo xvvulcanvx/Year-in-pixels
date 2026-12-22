@@ -2636,7 +2636,7 @@
           <div class="goal-editor-wrap">
             <div class="goal-stepper-row">
               <button type="button" class="goal-step-btn" id="goal-dec-btn" aria-label="Decrease goal">−</button>
-              <input type="text" inputmode="numeric" pattern="[0-9]*" class="goal-target-num" id="goal-target-input" value="${currentDraft}" aria-label="Yearly goal target" />
+              <input type="tel" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" class="goal-target-num" id="goal-target-input" value="${currentDraft}" aria-label="Yearly goal target" />
               <button type="button" class="goal-step-btn" id="goal-inc-btn" aria-label="Increase goal">+</button>
             </div>
             <div class="goal-preset-chips" id="goal-preset-chips">

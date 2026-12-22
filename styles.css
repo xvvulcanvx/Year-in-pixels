@@ -1933,7 +1933,7 @@ body.modal-open {
   margin-bottom: 5px;
 }
 
-textarea, input[type="text"], input[type="time"], select {
+textarea, input[type="text"], input[type="tel"], input[type="time"], select {
   width: 100%;
   background: var(--bg);
   border: 1px solid var(--border);
@@ -1946,7 +1946,7 @@ textarea, input[type="text"], input[type="time"], select {
   transition: border-color 0.15s ease;
 }
 
-textarea:focus, input[type="text"]:focus, input[type="time"]:focus, select:focus {
+textarea:focus, input[type="text"]:focus, input[type="tel"]:focus, input[type="time"]:focus, select:focus {
   outline: none;
   border-color: var(--accent);
 }
