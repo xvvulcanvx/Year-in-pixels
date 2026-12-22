@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=58" />
+  <link rel="stylesheet" href="./styles.css?v=59" />
 </head>
 <body>
   <div class="app-shell">
@@ -629,16 +629,17 @@
         </div>
       </div>
 
-      <label class="field-label" for="topic-media-select">Media &amp; Cover Art Mode</label>
+      <label class="field-label" for="topic-media-select">Topic Mode &amp; Rating System</label>
       <select id="topic-media-select" style="margin-bottom:12px;">
         <option value="none">General (Mood, Habits, Notes, Photos)</option>
-        <option value="movie">Movies &amp; TV Shows (Posters + Ratings)</option>
-        <option value="book">Books &amp; Reading (Book Covers + Ratings)</option>
-        <option value="game">Video Games (Game Box Art + Ratings)</option>
-        <option value="music">Music &amp; Albums (Album Covers + Ratings)</option>
+        <option value="rated">1–5 Rating &amp; Reviews (Restaurants, Trips, Anything)</option>
+        <option value="movie">Movies &amp; TV Shows (Posters + 1–5 Ratings)</option>
+        <option value="book">Books &amp; Reading (Book Covers + 1–5 Ratings)</option>
+        <option value="game">Video Games (Box Art + 1–5 Ratings)</option>
+        <option value="music">Music &amp; Albums (Album Covers + 1–5 Ratings)</option>
       </select>
 
-      <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; margin-bottom:13px; cursor:pointer;">
+      <label id="topic-multi-wrap" style="display:flex; align-items:center; gap:8px; font-size:0.84rem; margin-bottom:13px; cursor:pointer;">
         <input type="checkbox" id="topic-multi-check" checked />
         Allow multiple colored dots per day
       </label>
@@ -962,6 +963,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=58"></script>
+  <script src="./app.js?v=59"></script>
 </body>
 </html>

@@ -54,7 +54,8 @@
     movie: { label: 'Movie or TV Show Title', placeholder: 'e.g. Avengers: Doomsday, Severance...', noteLabel: 'Your Review (optional)', notePlaceholder: 'Write a short review or takeaway — shareable as a review card...', creatorLabel: 'Director / Studio (optional)', creatorPlaceholder: 'e.g. Christopher Nolan, A24', portrait: true, btnLabel: 'Diary', nounPlural: 'Titles', nounSingle: 'Title', backlogLabel: 'Watchlist', goalNoun: 'movies & shows', reviewTag: 'MOVIE REVIEW' },
     book:  { label: 'Book Title', placeholder: 'e.g. Dune, The Road, Project Hail Mary...', noteLabel: 'Your Review / Favorite Quote (optional)', notePlaceholder: 'Write your review or favorite quote — shareable as a review card...', creatorLabel: 'Author (optional)', creatorPlaceholder: 'e.g. Frank Herbert, Cormac McCarthy', portrait: true, btnLabel: 'Journal', nounPlural: 'Books', nounSingle: 'Book', backlogLabel: 'Want to Read', goalNoun: 'books', reviewTag: 'BOOK REVIEW' },
     game:  { label: 'Video Game Title', placeholder: 'e.g. Elden Ring, GTA VI, Zelda...', noteLabel: 'Your Review / Session Notes (optional)', notePlaceholder: 'Write your review or thoughts — shareable as a review card...', creatorLabel: 'Studio or Platform (optional)', creatorPlaceholder: 'e.g. FromSoftware, Nintendo', portrait: true, btnLabel: 'Log', nounPlural: 'Games', nounSingle: 'Game', backlogLabel: 'Backlog', goalNoun: 'games', reviewTag: 'GAME REVIEW' },
-    music: { label: 'Song or Album Title', placeholder: 'e.g. Runaway, Blonde, or paste Spotify/Apple link...', noteLabel: 'Your Review / Listening Notes (optional)', notePlaceholder: 'Write your album/track review — shareable as a review card...', creatorLabel: 'Artist (optional)', creatorPlaceholder: 'e.g. Aurora, Frank Ocean, M83', portrait: false, btnLabel: 'Records', nounPlural: 'Albums & Tracks', nounSingle: 'Listen', backlogLabel: 'Listen List', goalNoun: 'albums & tracks', reviewTag: 'MUSIC REVIEW' }
+    music: { label: 'Song or Album Title', placeholder: 'e.g. Runaway, Blonde, or paste Spotify/Apple link...', noteLabel: 'Your Review / Listening Notes (optional)', notePlaceholder: 'Write your album/track review — shareable as a review card...', creatorLabel: 'Artist (optional)', creatorPlaceholder: 'e.g. Aurora, Frank Ocean, M83', portrait: false, btnLabel: 'Records', nounPlural: 'Albums & Tracks', nounSingle: 'Listen', backlogLabel: 'Listen List', goalNoun: 'albums & tracks', reviewTag: 'MUSIC REVIEW' },
+    rated: { label: 'Name / Title', placeholder: 'e.g. Restaurant, Cafe, Podcast, Trip, Recipe...', noteLabel: 'Your Review (optional)', notePlaceholder: 'Write a short review or takeaway — shareable as a review card...', creatorLabel: 'Location / Creator (optional)', creatorPlaceholder: 'e.g. Downtown, Host, Brand, City...', portrait: false, btnLabel: 'Diary', nounPlural: 'Items', nounSingle: 'Item', backlogLabel: 'Want to Try', goalNoun: 'items', reviewTag: 'REVIEW' }
   };
 
   function formatReleaseDateStr(raw) {
@@ -164,6 +165,18 @@
         { id: 'solid', label: '7 hrs (Solid)',      color: '#5ca4a9' },
         { id: 'short', label: '5–6 hrs (Short)',    color: '#e6b84c' },
         { id: 'poor',  label: '<5 hrs (Restless)',  color: '#dc5868' }
+      ]
+    },
+    {
+      name: '1–5 Rated',
+      multi: false,
+      mediaType: 'rated',
+      options: [
+        { id: 'c5', label: '5/5 · Best',  color: '#2ea87e' },
+        { id: 'c4', label: '4/5 · Great', color: '#74b868' },
+        { id: 'c3', label: '3/5 · Solid', color: '#e5b348' },
+        { id: 'c2', label: '2/5 · Weak',  color: '#e07a4f' },
+        { id: 'c1', label: '1/5 · Bad',   color: '#dc5868' }
       ]
     }
   ];
@@ -689,6 +702,33 @@
           ? Object.values(searchRes.value.query.pages).sort((a, b) => (a.index || 99) - (b.index || 99))
           : [];
         addGamePages(sPages, 38);
+      }
+    } else if (mediaType === 'rated') {
+      const [prefRes, searchRes] = await Promise.allSettled([
+        wikiPrefixLookup(combined, 10, signal),
+        fetchJson(`https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${enc}&gsrlimit=10&prop=pageimages|description&piprop=thumbnail&pilicense=any&pithumbsize=400&format=json&origin=*`, 8000, signal)
+      ]);
+      if (signal && signal.aborted) return [];
+      const addRatedPages = (pages, bonus) => {
+        (pages || []).filter(p => p.thumbnail && p.thumbnail.source).forEach((p, idx) => {
+          const desc = p.description || '';
+          const matchScore = titleMatchScore(p.title, q || combined);
+          results.push({
+            title: p.title,
+            creator: desc.slice(0, 42),
+            sub: desc.slice(0, 46) || 'Image',
+            cover: p.thumbnail.source,
+            square: true,
+            score: matchScore + bonus - idx * 3
+          });
+        });
+      };
+      if (prefRes.status === 'fulfilled') addRatedPages(prefRes.value, 55);
+      if (searchRes.status === 'fulfilled') {
+        const sPages = searchRes.value && searchRes.value.query && searchRes.value.query.pages
+          ? Object.values(searchRes.value.query.pages).sort((a, b) => (a.index || 99) - (b.index || 99))
+          : [];
+        addRatedPages(sPages, 30);
       }
     } else {
       try {
@@ -8733,6 +8773,42 @@
   document.getElementById('topic-move-left-btn').onclick = () => moveEditingTopic(-1);
   document.getElementById('topic-move-right-btn').onclick = () => moveEditingTopic(1);
 
+  function defaultRatedOptionsForMode(mode) {
+    const preset = TOPIC_PRESETS.find(p => p.mediaType === mode)
+      || TOPIC_PRESETS.find(p => p.mediaType === 'rated');
+    const base = preset ? preset.options : [
+      { label: '5/5 · Best',  color: HUELET_SCORE_COLORS[5] },
+      { label: '4/5 · Great', color: HUELET_SCORE_COLORS[4] },
+      { label: '3/5 · Solid', color: HUELET_SCORE_COLORS[3] },
+      { label: '2/5 · Weak',  color: HUELET_SCORE_COLORS[2] },
+      { label: '1/5 · Bad',   color: HUELET_SCORE_COLORS[1] }
+    ];
+    return base.map((o, i) => ({
+      id: 'opt_' + Date.now() + '_' + i,
+      label: o.label,
+      color: o.color
+    }));
+  }
+
+  function syncTopicModeControls(autoSeedScale = false) {
+    const mode = document.getElementById('topic-media-select').value || 'none';
+    const isRatedMode = mode !== 'none';
+    const multiWrap = document.getElementById('topic-multi-wrap');
+    const multiCheck = document.getElementById('topic-multi-check');
+    if (multiWrap) multiWrap.style.display = isRatedMode ? 'none' : 'flex';
+    if (isRatedMode && multiCheck) multiCheck.checked = false;
+
+    if (autoSeedScale && isRatedMode) {
+      const already5Scale = draftOptions.length === 5 && draftOptions.every((o, i) => String(o.label || '').includes(`${5 - i}/5`));
+      if (!already5Scale) {
+        draftOptions = defaultRatedOptionsForMode(mode);
+        renderTopicOptionsEditor();
+      }
+    }
+  }
+
+  document.getElementById('topic-media-select').onchange = () => syncTopicModeControls(true);
+
   function openTopicModal(topicId) {
     editingTopicId = topicId;
     const isNew = !topicId;
@@ -8760,6 +8836,7 @@
       draftOptions = JSON.parse(JSON.stringify(topic.options));
     }
 
+    syncTopicModeControls(false);
     renderTopicOptionsEditor();
     openModal('topic-modal');
   }
@@ -8773,13 +8850,15 @@
       b.className = 'preset-btn';
       b.textContent = p.name;
       b.onclick = () => {
-        document.getElementById('topic-name-input').value = p.name;
+        document.getElementById('topic-name-input').value = p.mediaType === 'rated' ? '' : p.name;
         document.getElementById('topic-media-select').value = p.mediaType || 'none';
         document.getElementById('topic-multi-check').checked = p.multi;
         draftOptions = p.options.map((o, i) => ({
           id: 'opt_' + Date.now() + '_' + i, label: o.label, color: o.color
         }));
+        syncTopicModeControls(false);
         renderTopicOptionsEditor();
+        if (p.mediaType === 'rated') document.getElementById('topic-name-input').focus();
       };
       wrap.appendChild(b);
     });
