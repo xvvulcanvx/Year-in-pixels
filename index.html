@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=39" />
+  <link rel="stylesheet" href="./styles.css?v=40" />
 </head>
 <body>
   <div class="app-shell">
@@ -287,26 +287,22 @@
         <input type="text" id="day-creator" placeholder="e.g. M83, Frank Ocean..." />
       </div>
 
-      <!-- Optional Release Date & User Grade (Media Topics Only) -->
+      <!-- Optional Release Date & Huelet Score 1-5 (Media Topics Only) -->
       <div class="day-media-meta-wrap" id="day-media-meta-wrap" style="display:none;">
-        <div class="day-media-meta-grid">
-          <div>
-            <label class="field-label" for="day-release-date">Release Date</label>
-            <input type="text" id="day-release-date" placeholder="e.g. May 17, 2024" />
-          </div>
-          <div>
-            <label class="field-label" for="day-grade">Your Grade</label>
-            <input type="text" id="day-grade" placeholder="e.g. A+, 9.5/10" maxlength="14" />
-          </div>
+        <div class="day-release-row">
+          <label class="field-label" for="day-release-date">Release Date (optional)</label>
+          <input type="text" id="day-release-date" placeholder="e.g. May 17, 2024 or 2024" />
         </div>
-        <div class="grade-quick-chips" id="grade-quick-chips" aria-label="Quick grade presets">
-          <button type="button" class="grade-chip" data-grade="S">S</button>
-          <button type="button" class="grade-chip" data-grade="A+">A+</button>
-          <button type="button" class="grade-chip" data-grade="A">A</button>
-          <button type="button" class="grade-chip" data-grade="B+">B+</button>
-          <button type="button" class="grade-chip" data-grade="B">B</button>
-          <button type="button" class="grade-chip" data-grade="C">C</button>
-          <button type="button" class="grade-chip" data-grade="D">D</button>
+        <div class="huelet-score-block">
+          <div class="huelet-score-head">
+            <span class="field-label" style="margin:0;">Huelet Score (1–5)</span>
+            <span class="huelet-score-readout" id="huelet-score-readout">Tap 1–5</span>
+          </div>
+          <div class="huelet-score-picker" id="huelet-score-picker" role="radiogroup" aria-label="Huelet Score 1 to 5"></div>
+          <div class="huelet-score-axis">
+            <span>1 · Bad</span>
+            <span>5 · Best</span>
+          </div>
         </div>
       </div>
 
@@ -319,7 +315,10 @@
         <div class="cover-results-row" id="cover-results-row"></div>
       </div>
 
-      <label class="field-label" for="day-note" id="day-note-label">Daily Note (optional)</label>
+      <div class="day-note-head">
+        <label class="field-label" for="day-note" id="day-note-label" style="margin:0;">Daily Note (optional)</label>
+        <span class="review-char-counter" id="day-review-counter" style="display:none;"></span>
+      </div>
       <textarea id="day-note" rows="2" placeholder="Add a quick memory or note..."></textarea>
 
       <!-- Photo / Cover of the Day Vault -->
@@ -460,6 +459,24 @@
           <span>Huelet footer</span>
         </label>
       </div>
+
+      <!-- Review Card Template Style Picker -->
+      <div class="review-style-pills" id="review-style-pills" role="radiogroup" aria-label="Card style">
+        <button type="button" class="review-style-pill active" data-style="editorial">Editorial</button>
+        <button type="button" class="review-style-pill" data-style="poster">Poster</button>
+        <button type="button" class="review-style-pill" data-style="ticket">Ticket Stub</button>
+        <button type="button" class="review-style-pill" data-style="polaroid">Polaroid</button>
+      </div>
+
+      <!-- Editable Card Quote (capped cleanly at 240 chars without editing private diary) -->
+      <div class="review-quote-editor">
+        <div class="review-quote-head">
+          <label class="field-label" for="review-card-quote-input" style="margin:0;">Card Quote (optional)</label>
+          <span class="review-char-counter" id="review-card-quote-counter">0 / 240</span>
+        </div>
+        <textarea id="review-card-quote-input" rows="2" maxlength="240" placeholder="Add a punchy quote for your share card (max 240 chars)..."></textarea>
+      </div>
+
       <div class="poster-preview-stage">
         <canvas id="review-card-canvas"></canvas>
       </div>
@@ -532,12 +549,12 @@
         <div class="a11y-toggle-info">
           <span class="a11y-toggle-title">Colorblind-Safe Palette</span>
           <span class="a11y-toggle-sub">High-contrast Okabe-Ito colors (reversible anytime)</span>
-          <span class="a11y-swatches" aria-hidden="true">
-            <span style="background:#0072B2"></span>
-            <span style="background:#56B4E9"></span>
-            <span style="background:#E69F00"></span>
+          <span class="a11y-swatches" aria-hidden="true" title="Colorblind sentiment ramp: 1 Bad to 5 Best">
             <span style="background:#D55E00"></span>
-            <span style="background:#CC79A7"></span>
+            <span style="background:#E69F00"></span>
+            <span style="background:#F0E442"></span>
+            <span style="background:#56B4E9"></span>
+            <span style="background:#0072B2"></span>
           </span>
         </div>
         <input type="checkbox" id="colorblind-toggle" />
@@ -878,6 +895,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=39"></script>
+  <script src="./app.js?v=40"></script>
 </body>
 </html>

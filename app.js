@@ -102,10 +102,10 @@
       multi: false,
       mediaType: 'movie',
       options: [
-        { id: 'r5', label: '5/5 · Masterpiece', color: '#e5b368' },
-        { id: 'r4', label: '4/5 · Great',       color: '#2ea87e' },
-        { id: 'r3', label: '3/5 · Solid',       color: '#5ca4a9' },
-        { id: 'r2', label: '2/5 · Meh',         color: '#e3874f' },
+        { id: 'r5', label: '5/5 · Masterpiece', color: '#2ea87e' },
+        { id: 'r4', label: '4/5 · Great',       color: '#74b868' },
+        { id: 'r3', label: '3/5 · Solid',       color: '#e5b348' },
+        { id: 'r2', label: '2/5 · Meh',         color: '#e07a4f' },
         { id: 'r1', label: '1/5 · Skip',        color: '#dc5868' }
       ]
     },
@@ -114,10 +114,10 @@
       multi: false,
       mediaType: 'book',
       options: [
-        { id: 'b5', label: '5/5 · Page-Turner', color: '#e5b368' },
-        { id: 'b4', label: '4/5 · Loved It',    color: '#2ea87e' },
-        { id: 'b3', label: '3/5 · Good Read',   color: '#5ca4a9' },
-        { id: 'b2', label: '2/5 · Slow',        color: '#e3874f' },
+        { id: 'b5', label: '5/5 · Page-Turner', color: '#2ea87e' },
+        { id: 'b4', label: '4/5 · Loved It',    color: '#74b868' },
+        { id: 'b3', label: '3/5 · Good Read',   color: '#e5b348' },
+        { id: 'b2', label: '2/5 · Slow',        color: '#e07a4f' },
         { id: 'b1', label: '1/5 · DNF',         color: '#dc5868' }
       ]
     },
@@ -126,10 +126,10 @@
       multi: false,
       mediaType: 'game',
       options: [
-        { id: 'g5', label: '5/5 · Peak / GOTY', color: '#9d7cd8' },
-        { id: 'g4', label: '4/5 · Hooked',      color: '#2ea87e' },
-        { id: 'g3', label: '3/5 · Fun',         color: '#5ca4a9' },
-        { id: 'g2', label: '2/5 · Mid',         color: '#e3874f' },
+        { id: 'g5', label: '5/5 · Peak / GOTY', color: '#2ea87e' },
+        { id: 'g4', label: '4/5 · Hooked',      color: '#74b868' },
+        { id: 'g3', label: '3/5 · Fun',         color: '#e5b348' },
+        { id: 'g2', label: '2/5 · Mid',         color: '#e07a4f' },
         { id: 'g1', label: '1/5 · Dropped',     color: '#dc5868' }
       ]
     },
@@ -138,10 +138,10 @@
       multi: false,
       mediaType: 'music',
       options: [
-        { id: 'm5', label: '5/5 · On Repeat', color: '#d4749c' },
-        { id: 'm4', label: '4/5 · Fire',      color: '#2ea87e' },
-        { id: 'm3', label: '3/5 · Vibe',      color: '#5ca4a9' },
-        { id: 'm2', label: '2/5 · Forgettable', color: '#e3874f' },
+        { id: 'm5', label: '5/5 · On Repeat', color: '#2ea87e' },
+        { id: 'm4', label: '4/5 · Fire',      color: '#74b868' },
+        { id: 'm3', label: '3/5 · Vibe',      color: '#e5b348' },
+        { id: 'm2', label: '2/5 · Forgettable', color: '#e07a4f' },
         { id: 'm1', label: '1/5 · Skip',      color: '#dc5868' }
       ]
     },
@@ -168,8 +168,26 @@
     }
   ];
 
-  const DEFAULT_PALETTE = ['#2ea87e', '#5ca4a9', '#e6b84c', '#e3874f', '#dc5868', '#9d7cd8', '#d4749c', '#74a85a'];
-  const COLORBLIND_PALETTE = ['#0072B2', '#56B4E9', '#E69F00', '#D55E00', '#CC79A7', '#009E73', '#F0E442', '#999999'];
+  const DEFAULT_PALETTE = ['#2ea87e', '#74b868', '#e5b348', '#e07a4f', '#dc5868', '#9d7cd8', '#d4749c', '#5ca4a9'];
+  // Colorblind-safe sentiment ramp (5 Best Cobalt -> 4 Sky -> 3 Neutral Gold -> 2 Caution Orange -> 1 Bad Vermilion)
+  const COLORBLIND_PALETTE = ['#0072B2', '#56B4E9', '#F0E442', '#E69F00', '#D55E00', '#CC79A7', '#009E73', '#999999'];
+
+  // Huelet 1–5 Score Scale (1 = Bad Red -> 5 = Best Green; Colorblind = 1 Vermilion -> 5 Cobalt Blue)
+  const HUELET_SCORE_COLORS = { 1: '#dc5868', 2: '#e07a4f', 3: '#e5b348', 4: '#74b868', 5: '#2ea87e' };
+  const HUELET_SCORE_CB_COLORS = { 1: '#D55E00', 2: '#E69F00', 3: '#F0E442', 4: '#56B4E9', 5: '#0072B2' };
+  const HUELET_SCORE_LABELS = { 1: 'Bad', 2: 'Weak', 3: 'Solid', 4: 'Great', 5: 'Best' };
+
+  function parseHueletScore(rawGrade, fallbackRating = null) {
+    const m = String(rawGrade || '').trim().match(/^([1-5])(?:\s*\/\s*5)?$/);
+    if (m) return Number(m[1]);
+    if (fallbackRating && fallbackRating >= 1 && fallbackRating <= 5) return Math.round(fallbackRating);
+    return null;
+  }
+
+  function getHueletScoreColor(score) {
+    const s = Math.max(1, Math.min(5, Math.round(Number(score) || 3)));
+    return state.prefs.colorblind ? HUELET_SCORE_CB_COLORS[s] : HUELET_SCORE_COLORS[s];
+  }
 
   // =========================================================
   // INDEXEDDB PHOTO & COVER VAULT (Auto-compressed offline)
@@ -2416,13 +2434,14 @@
       card.className = 'shelf-card' + (meta.portrait ? '' : ' square-cover');
 
       const coverSrc = covers[idx] || '';
-      const badgeBg = item.opt ? getOptionColor(topic, item.opt) : '';
-      const ratingBadge = item.opt
-        ? `<span class="shelf-rating-badge" style="background:${badgeBg};color:${contrastTextColor(badgeBg)};">${item.rating ? `★ ${item.rating}/5` : escapeHtml(item.opt.label.slice(0, 8))}</span>`
-        : '';
-      const gradeBadge = item.grade
-        ? `<span class="shelf-grade-badge">${escapeHtml(item.grade)}</span>`
-        : '';
+      const hueletScore = parseHueletScore(item.grade, item.rating);
+      const scoreBg = hueletScore ? getHueletScoreColor(hueletScore) : (item.opt ? getOptionColor(topic, item.opt) : '');
+      const ratingBadge = hueletScore
+        ? `<span class="shelf-rating-badge" style="background:${scoreBg};color:${contrastTextColor(scoreBg)};">${hueletScore}/5</span>`
+        : (item.opt
+          ? `<span class="shelf-rating-badge" style="background:${scoreBg};color:${contrastTextColor(scoreBg)};">${escapeHtml(item.opt.label.slice(0, 8))}</span>`
+          : '');
+      const gradeBadge = '';
       const daysBadge = item.daysCount > 1
         ? `<span class="shelf-days-badge">${item.daysCount}d</span>`
         : '';
@@ -2465,10 +2484,9 @@
           title: item.title,
           creator: item.creator,
           releaseDate: item.releaseDate,
-          rating: item.rating,
-          grade: item.grade,
+          score: hueletScore,
           optLabel: item.opt ? item.opt.label : '',
-          optColor: badgeBg || getActiveTheme().accent,
+          optColor: scoreBg || getActiveTheme().accent,
           review: item.note,
           coverSrc,
           dateLabel: `${MONTHS_ABBR[monthIndex]} ${day}, ${state.currentYear}`
@@ -3114,11 +3132,79 @@
     openDayModal(state.currentYear, monthIndex, day);
   }
 
-  function syncGradeQuickChips() {
-    const val = (document.getElementById('day-grade').value || '').trim().toUpperCase();
-    document.querySelectorAll('#grade-quick-chips .grade-chip').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.grade.toUpperCase() === val);
-    });
+  let modalHueletScore = null; // 1..5 or null
+
+  function findOptionIdForScore(topic, score) {
+    if (!topic || !Array.isArray(topic.options) || !score) return null;
+    const exact = topic.options.find(o => getOptionRating(topic, o.id) === score);
+    if (exact) return exact.id;
+    if (topic.options.length === 5) {
+      return topic.options[5 - score] ? topic.options[5 - score].id : null;
+    }
+    return null;
+  }
+
+  function renderHueletScorePicker(topic) {
+    const picker = document.getElementById('huelet-score-picker');
+    const readout = document.getElementById('huelet-score-readout');
+    if (!picker) return;
+    picker.innerHTML = '';
+    for (let n = 1; n <= 5; n++) {
+      const col = getHueletScoreColor(n);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'huelet-score-btn'
+        + (modalHueletScore === n ? ' selected' : '')
+        + (modalHueletScore !== null && n < modalHueletScore ? ' in-range' : '');
+      btn.style.background = col;
+      btn.style.color = contrastTextColor(col);
+      btn.textContent = String(n);
+      btn.setAttribute('aria-label', `Huelet Score ${n} of 5 (${HUELET_SCORE_LABELS[n]})`);
+      btn.setAttribute('aria-pressed', String(modalHueletScore === n));
+      btn.onclick = () => {
+        const nextScore = modalHueletScore === n ? null : n;
+        modalHueletScore = nextScore;
+        if (nextScore !== null && topic && !topic.multi) {
+          const matchOptId = findOptionIdForScore(topic, nextScore);
+          if (matchOptId) {
+            modalTempColors = [matchOptId];
+            renderDayModalOptions(topic);
+          }
+        }
+        renderHueletScorePicker(topic);
+        hapticTap(10);
+      };
+      picker.appendChild(btn);
+    }
+    if (readout) {
+      if (modalHueletScore) {
+        const col = getHueletScoreColor(modalHueletScore);
+        readout.textContent = `${modalHueletScore}/5 · ${HUELET_SCORE_LABELS[modalHueletScore]}`;
+        readout.style.color = col;
+      } else {
+        readout.textContent = state.prefs.colorblind ? 'Colorblind ramp · Tap 1–5' : 'Tap 1–5';
+        readout.style.color = 'var(--muted)';
+      }
+    }
+  }
+
+  function updateDayReviewCounter() {
+    const topic = getActiveTopic();
+    const counter = document.getElementById('day-review-counter');
+    if (!counter) return;
+    if (!isMediaTopic(topic)) {
+      counter.style.display = 'none';
+      return;
+    }
+    const len = (document.getElementById('day-note').value || '').trim().length;
+    counter.style.display = 'inline';
+    if (len > 240) {
+      counter.textContent = `${len} chars · Trim in Share Card`;
+      counter.classList.add('over');
+    } else {
+      counter.textContent = `${len} / 240 · Share Card`;
+      counter.classList.remove('over');
+    }
   }
 
   async function openDayModal(year, monthIndex, day, backlogPrefill = null) {
@@ -3157,14 +3243,17 @@
 
     const entry = getEntry(topic.id, year, dateKey);
     modalTempColors = [...(entry.colors || [])];
+    const primaryRating = modalTempColors.length ? getOptionRating(topic, modalTempColors[0]) : null;
+    modalHueletScore = isMedia ? parseHueletScore(entry.grade, primaryRating) : null;
+
     document.getElementById('day-highlight').value = (backlogPrefill && backlogPrefill.title) ? backlogPrefill.title : (entry.highlight || '');
     document.getElementById('day-creator').value = (backlogPrefill && backlogPrefill.creator) ? backlogPrefill.creator : (entry.creator || '');
     document.getElementById('day-release-date').value = (backlogPrefill && backlogPrefill.releaseDate) ? backlogPrefill.releaseDate : (entry.releaseDate || '');
-    document.getElementById('day-grade').value = entry.grade || '';
     document.getElementById('day-note').value = (backlogPrefill && backlogPrefill.note && !entry.note) ? backlogPrefill.note : (entry.note || '');
-    syncGradeQuickChips();
 
     renderDayModalOptions(topic);
+    if (isMedia) renderHueletScorePicker(topic);
+    updateDayReviewCounter();
 
     modalPhotoDataUrl = (backlogPrefill && backlogPrefill.coverDataUrl) ? backlogPrefill.coverDataUrl : null;
     modalCoverUrl = (backlogPrefill && backlogPrefill.coverUrl) ? backlogPrefill.coverUrl : (entry.coverUrl || '');
@@ -3226,6 +3315,11 @@
         if (topic.multi) modalTempColors = isSel ? modalTempColors.filter(c => c !== opt.id) : [...modalTempColors, opt.id];
         else modalTempColors = isSel ? [] : [opt.id];
         renderDayModalOptions(topic);
+        if (isMediaTopic(topic)) {
+          const r = modalTempColors.length ? getOptionRating(topic, modalTempColors[0]) : null;
+          modalHueletScore = r || null;
+          renderHueletScorePicker(topic);
+        }
       };
       list.appendChild(btn);
     });
@@ -3377,7 +3471,7 @@
       highlight: document.getElementById('day-highlight').value,
       creator: document.getElementById('day-creator').value,
       releaseDate: isMedia ? document.getElementById('day-release-date').value : '',
-      grade: isMedia ? document.getElementById('day-grade').value : '',
+      grade: isMedia && modalHueletScore ? `${modalHueletScore}/5` : '',
       note: document.getElementById('day-note').value,
       coverUrl: modalCoverUrl
     });
@@ -3409,38 +3503,29 @@
     }
   }
 
-  document.querySelectorAll('#grade-quick-chips .grade-chip').forEach(btn => {
-    btn.onclick = () => {
-      const inp = document.getElementById('day-grade');
-      const g = btn.dataset.grade;
-      inp.value = inp.value.trim().toUpperCase() === g.toUpperCase() ? '' : g;
-      syncGradeQuickChips();
-      hapticTap(8);
-    };
-  });
-  document.getElementById('day-grade').addEventListener('input', syncGradeQuickChips);
+  document.getElementById('day-note').addEventListener('input', updateDayReviewCounter);
 
   document.getElementById('day-share-review-btn').onclick = () => {
     if (!selectedDate) return;
     const topic = getActiveTopic();
     const title = (document.getElementById('day-highlight').value || '').trim();
     const review = (document.getElementById('day-note').value || '').trim();
-    const grade = (document.getElementById('day-grade').value || '').trim();
-    if (!title && !review && !modalTempColors.length) {
-      showToast('Add a title, rating, or review first');
-      return;
-    }
     const primaryOpt = modalTempColors.length ? topic.options.find(o => o.id === modalTempColors[0]) : null;
     const rating = primaryOpt ? getOptionRating(topic, primaryOpt.id) : null;
+    const score = modalHueletScore || rating || null;
+    if (!title && !review && !score && !modalTempColors.length) {
+      showToast('Add a title, Huelet Score, or review first');
+      return;
+    }
+    const scoreColor = score ? getHueletScoreColor(score) : (primaryOpt ? getOptionColor(topic, primaryOpt) : getActiveTheme().accent);
     openReviewCardModal({
       topic,
       title: title || topic.name,
       creator: (document.getElementById('day-creator').value || '').trim(),
       releaseDate: (document.getElementById('day-release-date').value || '').trim(),
-      rating,
-      grade,
+      score,
       optLabel: primaryOpt ? primaryOpt.label : '',
-      optColor: primaryOpt ? getOptionColor(topic, primaryOpt) : getActiveTheme().accent,
+      optColor: scoreColor,
       review,
       coverSrc: modalPhotoDataUrl || modalCoverUrl || '',
       dateLabel: `${MONTHS_ABBR[selectedDate.monthIndex]} ${selectedDate.day}, ${selectedDate.year}`
@@ -5004,10 +5089,11 @@
   };
 
   // =========================================================
-  // SHAREABLE REVIEW CARD STUDIO (Books, Movies, Games, Music)
+  // SHAREABLE REVIEW CARD STUDIO (4 Templates + Huelet 1-5 Score)
   // =========================================================
   let activeReviewCardData = null;
   let reviewCardFormat = 'story'; // 'story' | 'square'
+  let reviewCardStyle = 'editorial'; // 'editorial' | 'poster' | 'ticket' | 'polaroid'
 
   function wrapCanvasLines(ctx, text, maxW, maxLines) {
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
@@ -5048,14 +5134,135 @@
     });
   }
 
+  function updateReviewQuoteCounter() {
+    const inp = document.getElementById('review-card-quote-input');
+    const ctr = document.getElementById('review-card-quote-counter');
+    if (!inp || !ctr) return;
+    const len = inp.value.length;
+    ctr.textContent = `${len} / 240`;
+    ctr.classList.toggle('over', len >= 225);
+  }
+
   function openReviewCardModal(data) {
     activeReviewCardData = data;
     const wm = document.getElementById('review-watermark-check');
     if (wm) wm.checked = state.prefs.posterWatermark !== false;
     document.getElementById('review-fmt-story').classList.toggle('active', reviewCardFormat === 'story');
     document.getElementById('review-fmt-square').classList.toggle('active', reviewCardFormat === 'square');
+    document.querySelectorAll('#review-style-pills .review-style-pill').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.style === reviewCardStyle);
+    });
+    const qInput = document.getElementById('review-card-quote-input');
+    if (qInput) {
+      const raw = String(data.review || '').replace(/\s+/g, ' ').trim();
+      qInput.value = raw.length > 240 ? `${raw.slice(0, 237).trim()}…` : raw;
+      updateReviewQuoteCounter();
+    }
     openModal('review-card-modal');
     renderReviewCardCanvas();
+  }
+
+  function drawCoverFramed(ctx, img, cx, cy, cw, ch, rad, accent, surface2, textCol, borderCol, title, font) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.34)';
+    ctx.shadowBlur = 34;
+    ctx.shadowOffsetY = 14;
+    ctx.fillStyle = surface2;
+    fillRoundRect(ctx, cx, cy, cw, ch, rad);
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(cx, cy, cw, ch, rad);
+    else ctx.rect(cx, cy, cw, ch);
+    ctx.clip();
+
+    if (img) {
+      const iRatio = img.width / img.height;
+      const bRatio = cw / ch;
+      let sx = 0, sy = 0, sw = img.width, sh = img.height;
+      if (iRatio > bRatio) { sw = img.height * bRatio; sx = (img.width - sw) / 2; }
+      else { sh = img.width / bRatio; sy = (img.height - sh) / 2; }
+      ctx.drawImage(img, sx, sy, sw, sh, cx, cy, cw, ch);
+    } else {
+      const ph = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch);
+      ph.addColorStop(0, accent + '66');
+      ph.addColorStop(1, surface2);
+      ctx.fillStyle = ph;
+      ctx.fillRect(cx, cy, cw, ch);
+      ctx.fillStyle = textCol;
+      ctx.font = `800 ${Math.round(cw * 0.24)}px ${font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((title || 'H').slice(0, 2).toUpperCase(), cx + cw / 2, cy + ch / 2);
+    }
+    ctx.restore();
+
+    if (borderCol) {
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 2;
+      strokeRoundRect(ctx, cx, cy, cw, ch, rad);
+    }
+  }
+
+  function drawHueletMark(ctx, x, y, size, bgCol) {
+    ctx.fillStyle = bgCol;
+    fillRoundRect(ctx, x, y, size, size, size * 0.27);
+    const pad = size * 0.19;
+    const gap = size * 0.08;
+    const cell = (size - pad * 2 - gap) / 2;
+    const cols = ['#34b388', '#e5b368', '#e07a5f', '#9d7cd8'];
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = cols[i];
+      fillRoundRect(ctx, x + pad + (i % 2) * (cell + gap), y + pad + Math.floor(i / 2) * (cell + gap), cell, cell, cell * 0.28);
+    }
+  }
+
+  // Draws Huelet's signature 5-block 1..5 sentiment meter + score pill (respects Colorblind-Safe ramp!)
+  function drawHueletScoreMeter(ctx, anchorX, y, score, optLabel, centered, darkBg, font, compact = false) {
+    if (!score && !optLabel) return 0;
+    const pillH = compact ? 52 : 60;
+    const sq = compact ? 18 : 22;
+    const sqGap = compact ? 6 : 7;
+    const meterW = score ? (5 * sq + 4 * sqGap) : 0;
+    const scoreCol = score ? getHueletScoreColor(score) : '#e5b368';
+    const shortLbl = score
+      ? `${score}/5 · ${HUELET_SCORE_LABELS[score]}`
+      : optLabel.split('·').pop().trim();
+
+    ctx.font = `800 ${compact ? 23 : 26}px ${font}`;
+    const labelW = ctx.measureText(shortLbl).width;
+    const padX = compact ? 22 : 28;
+    const innerGap = score ? (compact ? 14 : 18) : 0;
+    const totalW = padX * 2 + meterW + innerGap + labelW;
+    const startX = centered ? (anchorX - totalW / 2) : anchorX;
+
+    // Pill container
+    ctx.fillStyle = darkBg ? 'rgba(18, 18, 22, 0.72)' : scoreCol + '1c';
+    fillRoundRect(ctx, startX, y, totalW, pillH, pillH / 2);
+    ctx.strokeStyle = scoreCol + (darkBg ? 'aa' : '88');
+    ctx.lineWidth = 2.5;
+    strokeRoundRect(ctx, startX, y, totalW, pillH, pillH / 2);
+
+    // 5-block sentiment ramp (1 Red -> 5 Green; or Colorblind 1 Vermilion -> 5 Cobalt Blue)
+    let curX = startX + padX;
+    if (score) {
+      const sqY = y + (pillH - sq) / 2;
+      for (let i = 1; i <= 5; i++) {
+        const filled = i <= score;
+        ctx.fillStyle = filled ? getHueletScoreColor(i) : (darkBg ? 'rgba(255,255,255,0.18)' : 'rgba(120,110,115,0.22)');
+        fillRoundRect(ctx, curX, sqY, sq, sq, 5);
+        curX += sq + sqGap;
+      }
+      curX += innerGap - sqGap;
+    }
+
+    ctx.fillStyle = darkBg ? '#ffffff' : scoreCol;
+    if (!darkBg && score === 3 && state.prefs.colorblind) ctx.fillStyle = '#6f5c00';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(shortLbl, curX, y + pillH / 2 + 1);
+    return pillH;
   }
 
   async function renderReviewCardCanvas() {
@@ -5071,17 +5278,466 @@
     canvas.height = H;
     const ctx = canvas.getContext('2d');
     const font = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    const accent = d.optColor || theme.accent;
+    const score = d.score || null;
+    const accent = score ? getHueletScoreColor(score) : (d.optColor || theme.accent);
     const isLight = theme.id !== 'obsidian';
+    const showWm = document.getElementById('review-watermark-check').checked;
+    const qInput = document.getElementById('review-card-quote-input');
+    const reviewStr = (qInput ? qInput.value : (d.review || '')).replace(/\s+/g, ' ').trim();
+    const metaBits = [d.creator, d.releaseDate ? `Released ${d.releaseDate}` : ''].filter(Boolean).join('  ·  ');
+    const reviewerName = (state.prefs.displayName || '').trim();
+    const byLine = reviewerName
+      ? `Reviewed by ${reviewerName}  ·  ${d.dateLabel || state.currentYear}`
+      : `Logged ${d.dateLabel || state.currentYear}`;
 
-    // Base background
-    ctx.fillStyle = theme.bg;
-    ctx.fillRect(0, 0, W, H);
-
-    // Load cover art (cached offline data URL or CORS-safe URL)
     const img = await loadCanvasSafeImage(d.coverSrc);
 
-    // Soft ambient radial glow + subtle blurred cover tint
+    // =========================================================
+    // STYLE 2: FULL-BLEED CINEMATIC POSTER
+    // =========================================================
+    if (reviewCardStyle === 'poster') {
+      ctx.fillStyle = '#0c0c10';
+      ctx.fillRect(0, 0, W, H);
+      if (img) {
+        const iRatio = img.width / img.height;
+        const bRatio = W / H;
+        let sx = 0, sy = 0, sw = img.width, sh = img.height;
+        if (iRatio > bRatio) { sw = img.height * bRatio; sx = (img.width - sw) / 2; }
+        else { sh = img.width / bRatio; sy = (img.height - sh) / 2; }
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+      } else {
+        const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+        bgGrad.addColorStop(0, accent);
+        bgGrad.addColorStop(1, '#101018');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      // Top & dramatic bottom cinematic vignette
+      const topFade = ctx.createLinearGradient(0, 0, 0, isStory ? 340 : 220);
+      topFade.addColorStop(0, 'rgba(8,8,12,0.72)');
+      topFade.addColorStop(1, 'rgba(8,8,12,0)');
+      ctx.fillStyle = topFade;
+      ctx.fillRect(0, 0, W, isStory ? 340 : 220);
+
+      const botFade = ctx.createLinearGradient(0, isStory ? H * 0.36 : H * 0.22, 0, H);
+      botFade.addColorStop(0, 'rgba(8,8,12,0)');
+      botFade.addColorStop(0.42, 'rgba(8,8,12,0.76)');
+      botFade.addColorStop(1, 'rgba(8,8,12,0.96)');
+      ctx.fillStyle = botFade;
+      ctx.fillRect(0, 0, W, H);
+
+      const pad = isStory ? 72 : 56;
+      const topY = isStory ? 96 : 48;
+      drawHueletMark(ctx, pad, topY, 44, 'rgba(20,20,26,0.78)');
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 ${isStory ? 26 : 22}px ${font}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((d.topic && d.topic.name) || 'Huelet', pad + 58, topY + 22);
+
+      const tagText = meta.reviewTag || 'REVIEW';
+      ctx.font = `800 ${isStory ? 21 : 18}px ${font}`;
+      const tagW = ctx.measureText(tagText).width + 36;
+      ctx.fillStyle = 'rgba(18,18,24,0.76)';
+      fillRoundRect(ctx, W - pad - tagW, topY + 2, tagW, 40, 20);
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1.5;
+      strokeRoundRect(ctx, W - pad - tagW, topY + 2, tagW, 40, 20);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.fillText(tagText, W - pad - tagW / 2, topY + 23);
+
+      // Build bottom-up editorial stack
+      let botY = H - (showWm ? (isStory ? 110 : 80) : (isStory ? 66 : 48));
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillStyle = 'rgba(255,255,255,0.68)';
+      ctx.font = `600 ${isStory ? 24 : 20}px ${font}`;
+      ctx.fillText(byLine, pad, botY);
+      botY -= (isStory ? 54 : 40);
+
+      // Translucent glass quote box
+      if (reviewStr) {
+        const qSize = isStory ? (reviewStr.length <= 85 ? 38 : 31) : (reviewStr.length <= 85 ? 30 : 25);
+        const qLineH = Math.round(qSize * 1.38);
+        ctx.font = `600 ${qSize}px ${font}`;
+        const qLines = wrapCanvasLines(ctx, `“${reviewStr}”`, W - pad * 2 - 72, isStory ? 6 : 4);
+        const boxH = qLines.length * qLineH + 58;
+        const boxY = botY - boxH;
+        ctx.fillStyle = 'rgba(20, 20, 26, 0.74)';
+        fillRoundRect(ctx, pad, boxY, W - pad * 2, boxH, 24);
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 1.5;
+        strokeRoundRect(ctx, pad, boxY, W - pad * 2, boxH, 24);
+        ctx.fillStyle = accent;
+        fillRoundRect(ctx, pad + 20, boxY + 20, 6, boxH - 40, 3);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        let qy = boxY + 29;
+        qLines.forEach(l => { ctx.fillText(l, pad + 44, qy); qy += qLineH; });
+        botY = boxY - (isStory ? 34 : 24);
+      }
+
+      // Huelet Score meter pill
+      const meterH = drawHueletScoreMeter(ctx, pad, botY - (isStory ? 60 : 52), score, d.optLabel, false, true, font, !isStory);
+      if (meterH) botY -= meterH + (isStory ? 30 : 22);
+
+      // Meta + Title
+      if (metaBits) {
+        ctx.fillStyle = 'rgba(255,255,255,0.78)';
+        ctx.font = `600 ${isStory ? 28 : 23}px ${font}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(wrapCanvasLines(ctx, metaBits, W - pad * 2, 1)[0] || '', pad, botY);
+        botY -= (isStory ? 44 : 34);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `850 ${isStory ? 60 : 46}px ${font}`;
+      const tLines = wrapCanvasLines(ctx, d.title || 'Untitled', W - pad * 2, 2);
+      const tLH = isStory ? 68 : 54;
+      let ty = botY - tLines.length * tLH;
+      ctx.textBaseline = 'top';
+      tLines.forEach(l => { ctx.fillText(l, pad, ty); ty += tLH; });
+
+      if (showWm) {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.font = `700 ${isStory ? 21 : 18}px ${font}`;
+        ctx.fillText(`MADE WITH HUELET  ·  ${state.currentYear}`, W / 2, H - (isStory ? 48 : 34));
+      }
+      ctx.textAlign = 'left';
+      return;
+    }
+
+    // =========================================================
+    // STYLE 3: VINTAGE TICKET STUB (A24 / Concert Aesthetic)
+    // =========================================================
+    if (reviewCardStyle === 'ticket') {
+      ctx.fillStyle = isLight ? '#ece6da' : '#111115';
+      ctx.fillRect(0, 0, W, H);
+      if (img) {
+        ctx.save();
+        ctx.filter = 'blur(80px)';
+        ctx.globalAlpha = isLight ? 0.16 : 0.24;
+        ctx.drawImage(img, -60, -60, W + 120, H + 120);
+        ctx.restore();
+      }
+
+      const padX = isStory ? 84 : 68;
+      const topY = isStory ? 136 : 64;
+      const botPad = showWm ? (isStory ? 136 : 92) : (isStory ? 96 : 64);
+      const tW = W - padX * 2;
+      const tH = H - topY - botPad;
+      const notchY = topY + Math.round(tH * (isStory ? 0.72 : 0.70));
+      const notchR = 28;
+      const paperBg = '#fbf7ee';
+      const inkCol = '#1c1917';
+      const inkMuted = '#6d655b';
+
+      // Ticket body with semicircular side notches
+      const drawTicketPath = () => {
+        const r = 28;
+        ctx.beginPath();
+        ctx.moveTo(padX + r, topY);
+        ctx.lineTo(padX + tW - r, topY);
+        ctx.quadraticCurveTo(padX + tW, topY, padX + tW, topY + r);
+        ctx.lineTo(padX + tW, notchY - notchR);
+        ctx.arc(padX + tW, notchY, notchR, -Math.PI / 2, Math.PI / 2, true);
+        ctx.lineTo(padX + tW, topY + tH - r);
+        ctx.quadraticCurveTo(padX + tW, topY + tH, padX + tW - r, topY + tH);
+        ctx.lineTo(padX + r, topY + tH);
+        ctx.quadraticCurveTo(padX, topY + tH, padX, topY + tH - r);
+        ctx.lineTo(padX, notchY + notchR);
+        ctx.arc(padX, notchY, notchR, Math.PI / 2, -Math.PI / 2, true);
+        ctx.lineTo(padX, topY + r);
+        ctx.quadraticCurveTo(padX, topY, padX + r, topY);
+        ctx.closePath();
+      };
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.32)';
+      ctx.shadowBlur = 44;
+      ctx.shadowOffsetY = 18;
+      ctx.fillStyle = paperBg;
+      drawTicketPath();
+      ctx.fill();
+      ctx.restore();
+
+      // Top colored ticket header stripe
+      ctx.save();
+      drawTicketPath();
+      ctx.clip();
+      ctx.fillStyle = accent;
+      ctx.fillRect(padX, topY, tW, isStory ? 90 : 70);
+      ctx.restore();
+
+      const headerInk = contrastTextColor(accent);
+      ctx.fillStyle = headerInk;
+      ctx.font = `800 ${isStory ? 24 : 20}px ${font}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`ADMIT ONE  ·  ${meta.reviewTag || 'REVIEW'}`, padX + 42, topY + (isStory ? 45 : 35));
+      ctx.textAlign = 'right';
+      ctx.font = `700 ${isStory ? 22 : 18}px ui-monospace, monospace`;
+      ctx.fillText(String(d.dateLabel || state.currentYear).toUpperCase(), padX + tW - 42, topY + (isStory ? 45 : 35));
+
+      const innerX = padX + 46;
+      const innerW = tW - 92;
+      let curY = topY + (isStory ? 132 : 98);
+
+      if (isStory) {
+        const isSqArt = !meta.portrait;
+        const covW = isSqArt ? 380 : 310;
+        const covH = isSqArt ? 380 : 465;
+        drawCoverFramed(ctx, img, (W - covW) / 2, curY, covW, covH, 18, accent, '#eae2d2', inkCol, 'rgba(28,25,23,0.12)', d.title, font);
+        curY += covH + 42;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = inkCol;
+        ctx.font = `850 46px ${font}`;
+        wrapCanvasLines(ctx, d.title || 'Untitled', innerW, 2).forEach(l => {
+          ctx.fillText(l, W / 2, curY);
+          curY += 54;
+        });
+        if (metaBits) {
+          curY += 4;
+          ctx.fillStyle = inkMuted;
+          ctx.font = `600 24px ui-monospace, monospace`;
+          ctx.fillText(wrapCanvasLines(ctx, metaBits, innerW, 1)[0] || '', W / 2, curY);
+          curY += 40;
+        }
+        curY += 16;
+        drawHueletScoreMeter(ctx, W / 2, curY, score, d.optLabel, true, false, font, false);
+        curY += 84;
+        if (reviewStr) {
+          const avail = notchY - 32 - curY;
+          if (avail > 60) {
+            const qSize = reviewStr.length <= 80 ? 34 : 28;
+            const qLH = Math.round(qSize * 1.38);
+            ctx.font = `600 ${qSize}px ${font}`;
+            const qLines = wrapCanvasLines(ctx, `“${reviewStr}”`, innerW - 24, Math.max(2, Math.floor(avail / qLH)));
+            ctx.fillStyle = inkCol;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            let qy = curY + Math.max(0, (avail - qLines.length * qLH) / 2);
+            qLines.forEach(l => { ctx.fillText(l, W / 2, qy); qy += qLH; });
+          }
+        }
+      } else {
+        const isSqArt = !meta.portrait;
+        const covW = isSqArt ? 220 : 176;
+        const covH = isSqArt ? 220 : 264;
+        drawCoverFramed(ctx, img, innerX, curY, covW, covH, 14, accent, '#eae2d2', inkCol, 'rgba(28,25,23,0.12)', d.title, font);
+        const tx = innerX + covW + 34;
+        const tw = innerW - covW - 34;
+        let ty = curY + 4;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = inkCol;
+        ctx.font = `850 38px ${font}`;
+        wrapCanvasLines(ctx, d.title || 'Untitled', tw, 2).forEach(l => {
+          ctx.fillText(l, tx, ty);
+          ty += 46;
+        });
+        if (metaBits) {
+          ty += 4;
+          ctx.fillStyle = inkMuted;
+          ctx.font = `600 20px ui-monospace, monospace`;
+          ctx.fillText(wrapCanvasLines(ctx, metaBits, tw, 1)[0] || '', tx, ty);
+          ty += 34;
+        }
+        ty += 12;
+        drawHueletScoreMeter(ctx, tx, ty, score, d.optLabel, false, false, font, true);
+        const qStart = Math.max(curY + covH, ty + 60) + 26;
+        const avail = notchY - 24 - qStart;
+        if (reviewStr && avail > 45) {
+          ctx.font = `600 25px ${font}`;
+          const qLines = wrapCanvasLines(ctx, `“${reviewStr}”`, innerW, Math.max(2, Math.floor(avail / 34)));
+          ctx.fillStyle = inkCol;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          let qy = qStart + Math.max(0, (avail - qLines.length * 34) / 2);
+          qLines.forEach(l => { ctx.fillText(l, innerX, qy); qy += 34; });
+        }
+      }
+
+      // Dashed tear perforation line
+      ctx.save();
+      ctx.setLineDash([12, 10]);
+      ctx.strokeStyle = 'rgba(28,25,23,0.22)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(padX + notchR + 12, notchY);
+      ctx.lineTo(padX + tW - notchR - 12, notchY);
+      ctx.stroke();
+      ctx.restore();
+
+      // Stub footer: Reviewer + Vector Barcode
+      const stubTop = notchY + (isStory ? 44 : 28);
+      const stubBot = topY + tH - (isStory ? 46 : 30);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = inkMuted;
+      ctx.font = `700 ${isStory ? 22 : 18}px ui-monospace, monospace`;
+      ctx.fillText(byLine.toUpperCase(), W / 2, stubTop);
+
+      // Deterministic crisp vector barcode seeded by title
+      const barY = stubTop + (isStory ? 48 : 34);
+      const barH = Math.max(48, Math.min(isStory ? 120 : 72, stubBot - barY - 26));
+      const barTotalW = Math.min(520, innerW * 0.72);
+      const barStartX = (W - barTotalW) / 2;
+      const seedStr = `${d.title || 'huelet'}${score || 5}${d.dateLabel || ''}`;
+      let hash = 2166136261;
+      for (let i = 0; i < seedStr.length; i++) hash = Math.imul(hash ^ seedStr.charCodeAt(i), 16777619);
+      ctx.fillStyle = inkCol;
+      let bx = barStartX;
+      let idx = 0;
+      while (bx < barStartX + barTotalW - 6) {
+        hash = Math.imul(hash ^ (idx * 31 + 7), 16777619);
+        const wBar = ((hash >>> 0) % 3 === 0) ? 7 : (((hash >>> 2) % 2 === 0) ? 4 : 2.5);
+        const gapBar = ((hash >>> 4) % 3 === 0) ? 6 : 3.5;
+        ctx.fillRect(bx, barY, wBar, barH);
+        bx += wBar + gapBar;
+        idx++;
+      }
+
+      if (showWm) {
+        ctx.fillStyle = isLight ? '#6d655b' : 'rgba(255,255,255,0.6)';
+        ctx.font = `700 ${isStory ? 22 : 18}px ui-monospace, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`MADE WITH HUELET  ·  ${state.currentYear}`, W / 2, H - (isStory ? 62 : 42));
+      }
+      ctx.textAlign = 'left';
+      return;
+    }
+
+    // =========================================================
+    // STYLE 4: TACTILE POLAROID FRAME
+    // =========================================================
+    if (reviewCardStyle === 'polaroid') {
+      ctx.fillStyle = theme.bg;
+      ctx.fillRect(0, 0, W, H);
+      if (img) {
+        ctx.save();
+        ctx.filter = 'blur(76px)';
+        ctx.globalAlpha = isLight ? 0.22 : 0.34;
+        ctx.drawImage(img, -80, -80, W + 160, H + 160);
+        ctx.restore();
+      }
+      const glowP = ctx.createRadialGradient(W * 0.5, H * 0.35, 60, W * 0.5, H * 0.5, W * 0.85);
+      glowP.addColorStop(0, accent + '33');
+      glowP.addColorStop(1, accent + '00');
+      ctx.fillStyle = glowP;
+      ctx.fillRect(0, 0, W, H);
+
+      const frameW = isStory ? 880 : 880;
+      const frameH = isStory ? 1560 : 910;
+      const frameX = (W - frameW) / 2;
+      const frameY = isStory ? 140 : 52;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.34)';
+      ctx.shadowBlur = 50;
+      ctx.shadowOffsetY = 22;
+      ctx.fillStyle = '#faf7f0';
+      fillRoundRect(ctx, frameX, frameY, frameW, frameH, 16);
+      ctx.restore();
+
+      const photoPad = isStory ? 44 : 36;
+      const photoW = frameW - photoPad * 2;
+      const photoH = isStory ? 840 : 470;
+      const photoX = frameX + photoPad;
+      const photoY = frameY + photoPad;
+      const inkP = '#1f1c18';
+      const mutedP = '#6f675d';
+
+      // Dark tactile Polaroid photo backdrop + centered crisp cover inside
+      ctx.save();
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(photoX, photoY, photoW, photoH, 8);
+      else ctx.rect(photoX, photoY, photoW, photoH);
+      ctx.clip();
+      ctx.fillStyle = '#18161a';
+      ctx.fillRect(photoX, photoY, photoW, photoH);
+      if (img) {
+        ctx.save();
+        ctx.filter = 'blur(36px)';
+        ctx.globalAlpha = 0.55;
+        ctx.drawImage(img, photoX - 40, photoY - 40, photoW + 80, photoH + 80);
+        ctx.restore();
+        const padIn = isStory ? 44 : 26;
+        const maxW = photoW - padIn * 2;
+        const maxH = photoH - padIn * 2;
+        const iRat = img.width / img.height;
+        let dw = maxW, dh = dw / iRat;
+        if (dh > maxH) { dh = maxH; dw = dh * iRat; }
+        drawCoverFramed(ctx, img, photoX + (photoW - dw) / 2, photoY + (photoH - dh) / 2, dw, dh, 14, accent, '#2a262c', '#fff', 'rgba(255,255,255,0.2)', d.title, font);
+      } else {
+        drawCoverFramed(ctx, null, photoX, photoY, photoW, photoH, 8, accent, '#2a262c', '#fff', null, d.title, font);
+      }
+      ctx.restore();
+
+      // Polaroid Chin: Score Meter + Title + Caption Quote + Date
+      let cy = photoY + photoH + (isStory ? 42 : 26);
+      const meterH = drawHueletScoreMeter(ctx, W / 2, cy, score, d.optLabel, true, false, font, !isStory);
+      if (meterH) cy += meterH + (isStory ? 30 : 18);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = inkP;
+      ctx.font = `800 ${isStory ? 44 : 34}px ${font}`;
+      wrapCanvasLines(ctx, d.title || 'Untitled', photoW - 20, 2).forEach(l => {
+        ctx.fillText(l, W / 2, cy);
+        cy += isStory ? 52 : 40;
+      });
+      if (metaBits) {
+        cy += 2;
+        ctx.fillStyle = mutedP;
+        ctx.font = `600 ${isStory ? 23 : 19}px ${font}`;
+        ctx.fillText(wrapCanvasLines(ctx, metaBits, photoW - 20, 1)[0] || '', W / 2, cy);
+        cy += isStory ? 38 : 28;
+      }
+
+      const chinBottom = frameY + frameH - (isStory ? 66 : 44);
+      if (reviewStr) {
+        const avail = chinBottom - cy - 12;
+        if (avail > 40) {
+          const qSize = isStory ? (reviewStr.length <= 85 ? 34 : 28) : (reviewStr.length <= 85 ? 26 : 22);
+          const qLH = Math.round(qSize * 1.38);
+          ctx.font = `italic 500 ${qSize}px Georgia, "Times New Roman", serif`;
+          const qLines = wrapCanvasLines(ctx, `“${reviewStr}”`, photoW - 36, Math.max(2, Math.floor(avail / qLH)));
+          ctx.fillStyle = '#332e28';
+          let qy = cy + Math.max(6, (avail - qLines.length * qLH) / 2);
+          qLines.forEach(l => { ctx.fillText(l, W / 2, qy); qy += qLH; });
+        }
+      }
+
+      ctx.fillStyle = mutedP;
+      ctx.font = `600 ${isStory ? 22 : 18}px ${font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(byLine, W / 2, frameY + frameH - (isStory ? 34 : 24));
+
+      if (showWm) {
+        ctx.fillStyle = theme.muted;
+        ctx.globalAlpha = 0.7;
+        ctx.font = `700 ${isStory ? 22 : 18}px ${font}`;
+        ctx.fillText(`MADE WITH HUELET  ·  ${state.currentYear}`, W / 2, H - (isStory ? 64 : 34));
+        ctx.globalAlpha = 1;
+      }
+      ctx.textAlign = 'left';
+      return;
+    }
+
+    // =========================================================
+    // STYLE 1: EDITORIAL (Default Signature Huelet Card)
+    // =========================================================
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, W, H);
     if (img) {
       ctx.save();
       ctx.filter = 'blur(70px)';
@@ -5095,10 +5751,8 @@
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // Editorial main card frame
     const pad = isStory ? 68 : 54;
     const cardTop = isStory ? 116 : 54;
-    const showWm = document.getElementById('review-watermark-check').checked;
     const cardBottomPad = isStory ? (showWm ? 120 : 84) : (showWm ? 88 : 54);
     const cardW = W - pad * 2;
     const cardH = H - cardTop - cardBottomPad;
@@ -5118,16 +5772,8 @@
     const leftX = pad + innerPad;
     const contentW = cardW - innerPad * 2;
 
-    // Top Header: 2x2 Huelet mark + Category Pill
     const headY = cardTop + (isStory ? 54 : 42);
-    const bm = 40;
-    ctx.fillStyle = theme.surface2;
-    fillRoundRect(ctx, leftX, headY, bm, bm, 11);
-    const logoCols = ['#34b388', '#e5b368', '#e07a5f', '#9d7cd8'];
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = logoCols[i];
-      fillRoundRect(ctx, leftX + 7.5 + (i % 2) * 14, headY + 7.5 + Math.floor(i / 2) * 14, 10.5, 10.5, 3);
-    }
+    drawHueletMark(ctx, leftX, headY, 40, theme.surface2);
 
     const tagText = meta.reviewTag || 'REVIEW';
     ctx.font = `800 ${isStory ? 22 : 19}px ${font}`;
@@ -5143,123 +5789,47 @@
     ctx.textBaseline = 'middle';
     ctx.fillStyle = theme.muted;
     ctx.font = `700 ${isStory ? 24 : 21}px ${font}`;
-    ctx.fillText((d.topic && d.topic.name) || 'Huelet', leftX + bm + 16, headY + bm / 2);
-
-    // Helper to draw cover with rounded clip
-    const drawCover = (cx, cy, cw, ch, rad) => {
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.34)';
-      ctx.shadowBlur = 36;
-      ctx.shadowOffsetY = 16;
-      ctx.fillStyle = theme.surface2;
-      fillRoundRect(ctx, cx, cy, cw, ch, rad);
-      ctx.restore();
-
-      ctx.save();
-      ctx.beginPath();
-      const r = rad;
-      ctx.moveTo(cx + r, cy);
-      ctx.arcTo(cx + cw, cy, cx + cw, cy + ch, r);
-      ctx.arcTo(cx + cw, cy + ch, cx, cy + ch, r);
-      ctx.arcTo(cx, cy + ch, cx, cy, r);
-      ctx.arcTo(cx, cy, cx + cw, cy, r);
-      ctx.closePath();
-      ctx.clip();
-
-      if (img) {
-        const iRatio = img.width / img.height;
-        const bRatio = cw / ch;
-        let sx = 0, sy = 0, sw = img.width, sh = img.height;
-        if (iRatio > bRatio) { sw = img.height * bRatio; sx = (img.width - sw) / 2; }
-        else { sh = img.width / bRatio; sy = (img.height - sh) / 2; }
-        ctx.drawImage(img, sx, sy, sw, sh, cx, cy, cw, ch);
-      } else {
-        const ph = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch);
-        ph.addColorStop(0, accent + '66');
-        ph.addColorStop(1, theme.surface2);
-        ctx.fillStyle = ph;
-        ctx.fillRect(cx, cy, cw, ch);
-        ctx.fillStyle = theme.text;
-        ctx.font = `800 ${Math.round(cw * 0.24)}px ${font}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText((d.title || 'H').slice(0, 2).toUpperCase(), cx + cw / 2, cy + ch / 2);
-      }
-      ctx.restore();
-
-      ctx.strokeStyle = isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.12)';
-      ctx.lineWidth = 2;
-      strokeRoundRect(ctx, cx, cy, cw, ch, rad);
-    };
-
-    const starGlyphs = d.rating ? '★'.repeat(d.rating) : '';
-    const shortOpt = d.optLabel ? d.optLabel.split('·').pop().trim() : '';
-    const metaBits = [d.creator, d.releaseDate ? `Released ${d.releaseDate}` : ''].filter(Boolean).join('  ·  ');
+    ctx.fillText((d.topic && d.topic.name) || 'Huelet', leftX + 56, headY + 20);
 
     let quoteTopY = 0;
+    const covBorder = isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.12)';
 
     if (isStory) {
-      // Story 9:16: Centered Hero Cover + Title + Rating/Grade Pills + Editorial Quote Box
       const isSqArt = !meta.portrait;
       const covW = isSqArt ? 460 : 380;
       const covH = isSqArt ? 460 : 570;
       const covX = (W - covW) / 2;
       const covY = headY + 78;
-      drawCover(covX, covY, covW, covH, 26);
+      drawCoverFramed(ctx, img, covX, covY, covW, covH, 26, accent, theme.surface2, theme.text, covBorder, d.title, font);
 
       let y = covY + covH + 54;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillStyle = theme.text;
       ctx.font = `800 50px ${font}`;
-      const titleLines = wrapCanvasLines(ctx, d.title || 'Untitled', contentW, 2);
-      titleLines.forEach(line => {
+      wrapCanvasLines(ctx, d.title || 'Untitled', contentW, 2).forEach(line => {
         ctx.fillText(line, W / 2, y);
         y += 60;
       });
-
       if (metaBits) {
         y += 4;
         ctx.fillStyle = theme.muted;
         ctx.font = `600 26px ${font}`;
-        const mLines = wrapCanvasLines(ctx, metaBits, contentW, 2);
-        mLines.forEach(line => {
+        wrapCanvasLines(ctx, metaBits, contentW, 2).forEach(line => {
           ctx.fillText(line, W / 2, y);
           y += 34;
         });
       }
-
-      // Rating + Grade Pill Row
-      y += 24;
-      const pills = [];
-      if (d.rating) pills.push({ text: `${starGlyphs}  ${d.rating}/5${shortOpt ? ` · ${shortOpt}` : ''}`, bg: accent, fg: contrastTextColor(accent) });
-      else if (d.optLabel) pills.push({ text: d.optLabel, bg: accent, fg: contrastTextColor(accent) });
-      if (d.grade) pills.push({ text: `Grade  ${d.grade}`, bg: theme.surface2, fg: theme.text, border: theme.border });
-
-      if (pills.length) {
-        ctx.font = `800 28px ${font}`;
-        const pillDims = pills.map(p => ({ ...p, w: ctx.measureText(p.text).width + 48 }));
-        const totalPW = pillDims.reduce((s, p) => s + p.w, 0) + (pillDims.length - 1) * 16;
-        let px = (W - totalPW) / 2;
-        pillDims.forEach(p => {
-          ctx.fillStyle = p.bg;
-          fillRoundRect(ctx, px, y, p.w, 58, 29);
-          if (p.border) { ctx.strokeStyle = p.border; ctx.lineWidth = 2; strokeRoundRect(ctx, px, y, p.w, 58, 29); }
-          ctx.fillStyle = p.fg;
-          ctx.textBaseline = 'middle';
-          ctx.fillText(p.text, px + p.w / 2, y + 30);
-          px += p.w + 16;
-        });
-        y += 88;
-      }
+      y += 26;
+      const mH = drawHueletScoreMeter(ctx, W / 2, y, score, d.optLabel, true, !isLight, font, false);
+      if (mH) y += mH + 22;
       quoteTopY = y + 8;
     } else {
-      // Square 1:1: Side-by-side Cover + Title/Meta/Grade on top, Review Quote Box below
       const isSqArt = !meta.portrait;
       const covW = isSqArt ? 280 : 210;
       const covH = isSqArt ? 280 : 315;
       const covY = headY + 66;
-      drawCover(leftX, covY, covW, covH, 20);
+      drawCoverFramed(ctx, img, leftX, covY, covW, covH, 20, accent, theme.surface2, theme.text, covBorder, d.title, font);
 
       const tx = leftX + covW + 38;
       const tw = contentW - covW - 38;
@@ -5268,60 +5838,27 @@
       ctx.textBaseline = 'top';
       ctx.fillStyle = theme.text;
       ctx.font = `800 42px ${font}`;
-      const titleLines = wrapCanvasLines(ctx, d.title || 'Untitled', tw, 3);
-      titleLines.forEach(line => {
+      wrapCanvasLines(ctx, d.title || 'Untitled', tw, 3).forEach(line => {
         ctx.fillText(line, tx, ty);
         ty += 50;
       });
-
       if (metaBits) {
         ty += 6;
         ctx.fillStyle = theme.muted;
         ctx.font = `600 23px ${font}`;
-        const mLines = wrapCanvasLines(ctx, metaBits, tw, 2);
-        mLines.forEach(line => {
+        wrapCanvasLines(ctx, metaBits, tw, 2).forEach(line => {
           ctx.fillText(line, tx, ty);
           ty += 30;
         });
       }
-
       ty += 18;
-      let px = tx;
-      ctx.font = `800 24px ${font}`;
-      if (d.rating || d.optLabel) {
-        const rTxt = d.rating ? `${starGlyphs}  ${d.rating}/5` : d.optLabel;
-        const rw = ctx.measureText(rTxt).width + 38;
-        ctx.fillStyle = accent;
-        fillRoundRect(ctx, px, ty, rw, 50, 25);
-        ctx.fillStyle = contrastTextColor(accent);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(rTxt, px + rw / 2, ty + 26);
-        px += rw + 12;
-      }
-      if (d.grade) {
-        const gTxt = `Grade ${d.grade}`;
-        const gw = ctx.measureText(gTxt).width + 36;
-        if (px + gw > leftX + contentW) { px = tx; ty += 60; }
-        ctx.fillStyle = theme.surface2;
-        fillRoundRect(ctx, px, ty, gw, 50, 25);
-        ctx.strokeStyle = theme.border;
-        ctx.lineWidth = 2;
-        strokeRoundRect(ctx, px, ty, gw, 50, 25);
-        ctx.fillStyle = theme.text;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(gTxt, px + gw / 2, ty + 26);
-      }
-
-      quoteTopY = Math.max(covY + covH, ty + 54) + 34;
+      const mH = drawHueletScoreMeter(ctx, tx, ty, score, d.optLabel, false, !isLight, font, true);
+      quoteTopY = Math.max(covY + covH, ty + (mH || 0)) + 34;
     }
 
-    // Editorial Review Quote Card (auto-scales typography for punchy short quotes vs long reviews)
     const footerAreaH = isStory ? 90 : 72;
     const availQuoteH = Math.max(120, (cardTop + cardH - footerAreaH) - quoteTopY);
-    if (d.review && d.review.trim()) {
-      const reviewStr = d.review.trim();
+    if (reviewStr) {
       const isShort = reviewStr.length <= 75;
       const isMed = reviewStr.length <= 165;
       const qFontSize = isStory ? (isShort ? 44 : (isMed ? 36 : 30)) : (isShort ? 36 : (isMed ? 30 : 26));
@@ -5339,7 +5876,6 @@
       ctx.lineWidth = 1.5;
       strokeRoundRect(ctx, leftX, boxY, contentW, boxH, 26);
 
-      // Accent left quote bar
       ctx.fillStyle = accent;
       fillRoundRect(ctx, leftX + 24, boxY + 26, 7, boxH - 52, 3.5);
 
@@ -5354,11 +5890,6 @@
       });
     }
 
-    // Attribution Footer inside card
-    const reviewerName = (state.prefs.displayName || '').trim();
-    const byLine = reviewerName
-      ? `Reviewed by ${reviewerName}  ·  ${d.dateLabel || state.currentYear}`
-      : `Logged ${d.dateLabel || state.currentYear}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = theme.muted;
@@ -5383,12 +5914,29 @@
       renderReviewCardCanvas();
     };
   });
+
+  document.querySelectorAll('#review-style-pills .review-style-pill').forEach(btn => {
+    btn.onclick = () => {
+      reviewCardStyle = btn.dataset.style || 'editorial';
+      document.querySelectorAll('#review-style-pills .review-style-pill').forEach(b => {
+        b.classList.toggle('active', b.dataset.style === reviewCardStyle);
+      });
+      renderReviewCardCanvas();
+      hapticTap(8);
+    };
+  });
+
+  document.getElementById('review-card-quote-input').addEventListener('input', () => {
+    updateReviewQuoteCounter();
+    renderReviewCardCanvas();
+  });
+
   document.getElementById('review-watermark-check').onchange = renderReviewCardCanvas;
 
   document.getElementById('review-card-share-btn').onclick = async () => {
     const canvas = document.getElementById('review-card-canvas');
     const slug = ((activeReviewCardData && activeReviewCardData.title) || 'review').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'review';
-    const fileName = `huelet-review-${slug}.png`;
+    const fileName = `huelet-${reviewCardStyle}-${slug}.png`;
     try {
       const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
       const file = new File([blob], fileName, { type: 'image/png' });

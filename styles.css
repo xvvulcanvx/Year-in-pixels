@@ -4463,40 +4463,90 @@ input[type="color"] {
   transform: scale(1.08);
 }
 
-/* Day Modal Release Date + Grade Row */
+/* Day Modal Release Date + Huelet Score 1-5 */
 .day-media-meta-wrap {
   margin-bottom: 10px;
 }
-.day-media-meta-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+.day-release-row {
+  margin-bottom: 9px;
 }
-.grade-quick-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 6px;
-}
-.grade-chip {
+.huelet-score-block {
   background: var(--surface-2);
   border: 1px solid var(--border);
-  color: var(--muted);
-  border-radius: 7px;
-  padding: 3px 9px;
+  border-radius: 12px;
+  padding: 9px 10px;
+}
+.huelet-score-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.huelet-score-readout {
   font-size: 0.72rem;
   font-weight: 700;
+  color: var(--muted);
+}
+.huelet-score-picker {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.huelet-score-btn {
+  position: relative;
+  height: 38px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 850;
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.42;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
-.grade-chip:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
+.huelet-score-btn:hover {
+  opacity: 0.82;
+  transform: translateY(-1px);
 }
-.grade-chip.active {
-  background: var(--accent);
-  color: var(--accent-text);
-  border-color: var(--accent);
+.huelet-score-btn.in-range {
+  opacity: 0.76;
+}
+.huelet-score-btn.selected {
+  opacity: 1;
+  border-color: var(--text);
+  transform: scale(1.06);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  z-index: 2;
+}
+.huelet-score-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 5px;
+  padding: 0 2px;
+}
+
+.day-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.review-char-counter {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.review-char-counter.over {
+  color: var(--accent);
 }
 
 /* Shareable Review Card Studio */
@@ -4507,7 +4557,7 @@ input[type="color"] {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .review-wm-toggle {
   display: inline-flex;
@@ -4517,12 +4567,56 @@ input[type="color"] {
   color: var(--muted);
   cursor: pointer;
 }
+.review-style-pills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 9px;
+}
+.review-style-pill {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: 9px;
+  padding: 6px 4px;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.review-style-pill:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.review-style-pill.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+.review-quote-editor {
+  margin-bottom: 9px;
+}
+.review-quote-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+#review-card-quote-input {
+  font-size: 0.78rem;
+  padding: 7px 9px;
+  min-height: 46px;
+}
 #review-card-modal .poster-preview-stage {
-  padding: 12px;
+  padding: 10px;
 }
 #review-card-canvas {
   max-width: 100%;
-  max-height: 44vh;
+  max-height: 40vh;
   width: auto;
   height: auto;
   border-radius: 14px;
@@ -4532,4 +4626,5 @@ input[type="color"] {
 
 @media (max-width: 400px) {
   .backlog-meta-inputs { grid-template-columns: 1fr; }
+  .review-style-pill { font-size: 0.68rem; padding: 6px 2px; }
 }
