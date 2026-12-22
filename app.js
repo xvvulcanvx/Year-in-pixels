@@ -4741,6 +4741,180 @@
       if (i === nowMonth) opt.selected = true;
       sel.appendChild(opt);
     });
+
+    const rangeSel = document.getElementById('poster-collage-range');
+    if (rangeSel) {
+      const prev = rangeSel.value || 'year';
+      rangeSel.innerHTML = '';
+      const yrOpt = document.createElement('option');
+      yrOpt.value = 'year';
+      yrOpt.textContent = 'Full Year';
+      rangeSel.appendChild(yrOpt);
+      FULL_MONTHS.forEach((m, i) => {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = m;
+        rangeSel.appendChild(opt);
+      });
+      rangeSel.value = prev;
+    }
+  }
+
+  let posterCustomPickedKeys = [];
+  let posterCustomContextKey = '';
+
+  function collageItemKey(it) {
+    return `${it.firstDateKey}|${it.extraId || ''}|${(it.title || '').toLowerCase()}`;
+  }
+
+  function getPosterCollagePool(topic, year) {
+    const rangeSel = document.getElementById('poster-collage-range');
+    const rangeVal = rangeSel ? rangeSel.value : 'year';
+    const all = collectShelfItems(topic, year);
+    if (rangeVal === 'year') return all;
+    const targetMonth = Number(rangeVal);
+    return all.filter(it => {
+      const fm = parseDateKey(it.firstDateKey).monthIndex;
+      const lm = parseDateKey(it.latestDateKey).monthIndex;
+      return fm === targetMonth || lm === targetMonth;
+    });
+  }
+
+  function sortCollageTopRated(items) {
+    return items.slice().sort((a, b) => {
+      const sa = parseHueletScore(a.grade, a.rating);
+      const sb = parseHueletScore(b.grade, b.rating);
+      const ra = sa !== null ? sa : -1;
+      const rb = sb !== null ? sb : -1;
+      if (rb !== ra) return rb - ra;
+      return b.latestDateKey.localeCompare(a.latestDateKey);
+    });
+  }
+
+  function getPosterCollageItems(topic, year) {
+    const pool = getPosterCollagePool(topic, year);
+    const orderSel = document.getElementById('poster-collage-order');
+    const order = orderSel ? orderSel.value : 'top';
+    if (order === 'top') return sortCollageTopRated(pool);
+    if (order === 'chrono') return pool.slice().sort((a, b) => a.firstDateKey.localeCompare(b.firstDateKey));
+    if (order === 'custom') {
+      const byKey = new Map(pool.map(it => [collageItemKey(it), it]));
+      return posterCustomPickedKeys.map(k => byKey.get(k)).filter(Boolean);
+    }
+    return pool; // 'recent' (already sorted newest -> oldest)
+  }
+
+  async function renderPosterCustomPicker() {
+    const scope = document.getElementById('poster-scope').value;
+    const orderSel = document.getElementById('poster-collage-order');
+    const pickerBox = document.getElementById('poster-custom-picker');
+    const grid = document.getElementById('poster-custom-grid');
+    const countEl = document.getElementById('poster-custom-count');
+    if (!pickerBox || !grid || !orderSel) return;
+
+    if (scope !== 'collage' || orderSel.value !== 'custom') {
+      pickerBox.style.display = 'none';
+      return;
+    }
+
+    const topic = getActiveTopic();
+    const year = state.currentYear;
+    const format = document.getElementById('poster-format').value;
+    const maxPick = format === 'story' ? 12 : 8;
+    const rangeVal = document.getElementById('poster-collage-range').value || 'year';
+    const ctxKey = `${topic.id}|${year}|${rangeVal}`;
+    const pool = sortCollageTopRated(getPosterCollagePool(topic, year));
+    const validKeySet = new Set(pool.map(collageItemKey));
+
+    if (posterCustomContextKey !== ctxKey) {
+      posterCustomContextKey = ctxKey;
+      posterCustomPickedKeys = pool.slice(0, maxPick).map(collageItemKey);
+    } else {
+      posterCustomPickedKeys = posterCustomPickedKeys.filter(k => validKeySet.has(k)).slice(0, maxPick);
+    }
+
+    pickerBox.style.display = 'block';
+    countEl.textContent = `Tap covers in order (${posterCustomPickedKeys.length} / ${maxPick})`;
+    grid.innerHTML = '';
+
+    if (!pool.length) {
+      const emptyMsg = document.createElement('div');
+      emptyMsg.style.cssText = 'font-size:0.72rem;color:var(--muted);padding:6px 2px;';
+      emptyMsg.textContent = rangeVal === 'year'
+        ? `No ${topic.name} items logged in ${year} yet.`
+        : `No ${topic.name} items logged in ${FULL_MONTHS[Number(rangeVal)]} yet.`;
+      grid.appendChild(emptyMsg);
+      return;
+    }
+
+    const mMeta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+    const imgPromises = [];
+    pool.forEach(item => {
+      const k = collageItemKey(item);
+      const pickedIdx = posterCustomPickedKeys.indexOf(k);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `poster-pick-tile${pickedIdx >= 0 ? ' picked' : ''}${mMeta.portrait ? '' : ' square-art'}`;
+      btn.title = item.title;
+
+      const thumb = document.createElement('div');
+      thumb.className = 'poster-pick-thumb';
+      thumb.textContent = item.title.slice(0, 14);
+
+      if (pickedIdx >= 0) {
+        const badge = document.createElement('span');
+        badge.className = 'poster-pick-order';
+        badge.textContent = String(pickedIdx + 1);
+        thumb.appendChild(badge);
+      }
+
+      const hScore = parseHueletScore(item.grade, item.rating);
+      if (hScore) {
+        const sc = document.createElement('span');
+        sc.className = 'poster-pick-score';
+        const bg = getHueletScoreColor(hScore);
+        sc.style.background = bg;
+        sc.style.color = contrastTextColor(bg);
+        sc.textContent = `${hScore}/5`;
+        thumb.appendChild(sc);
+      }
+
+      const lbl = document.createElement('span');
+      lbl.className = 'poster-pick-title';
+      lbl.textContent = item.title;
+
+      btn.appendChild(thumb);
+      btn.appendChild(lbl);
+      btn.onclick = () => {
+        clearTimelapsePreview();
+        const curIdx = posterCustomPickedKeys.indexOf(k);
+        if (curIdx >= 0) {
+          posterCustomPickedKeys.splice(curIdx, 1);
+        } else {
+          if (posterCustomPickedKeys.length >= maxPick) {
+            showToast(`Max ${maxPick} covers for ${format === 'story' ? 'Story' : 'Square'} — tap a cover to swap it out`);
+            return;
+          }
+          posterCustomPickedKeys.push(k);
+        }
+        hapticTap(5);
+        renderPosterCustomPicker();
+        renderPosterCanvas();
+      };
+      grid.appendChild(btn);
+
+      if (item.photoKey || item.coverUrl) {
+        imgPromises.push((async () => {
+          const src = item.photoKey ? await PhotoVault.get(item.photoKey) : item.coverUrl;
+          if (!src) return;
+          const imgEl = document.createElement('img');
+          imgEl.src = src;
+          imgEl.alt = item.title;
+          thumb.insertBefore(imgEl, thumb.firstChild);
+        })());
+      }
+    });
+    Promise.all(imgPromises).catch(() => {});
   }
 
   function updatePosterSongStrip() {
@@ -5019,8 +5193,11 @@
         return `${partnerMetrics.vibeMatch !== null ? `${partnerMetrics.vibeMatch}% Vibe Match` : 'Shared Mosaic'}  ·  ${partnerMetrics.sharedStreak}d Shared Streak  ·  ${partnerMetrics.overlapDays} Overlapping Days`;
       }
       if (scope === 'collage') {
-        const allShelf = collectShelfItems(topic, year);
+        const allShelf = getPosterCollageItems(topic, year);
         const perPage = format === 'story' ? 12 : 8;
+        const rangeVal = document.getElementById('poster-collage-range')?.value || 'year';
+        const orderVal = document.getElementById('poster-collage-order')?.value || 'top';
+        const rangeLbl = rangeVal === 'year' ? `${year} Shelf` : `${FULL_MONTHS[Number(rangeVal)]} ${year}`;
         if (animState) {
           const shownSoFar = animState.cumulativeShown ?? animState.collageItems.length;
           const totalAnim = animState.totalCollageCount || animState.collageItems.length;
@@ -5037,7 +5214,12 @@
           ? (rated.reduce((a, b) => a + parseHueletScore(b.grade, b.rating), 0) / rated.length).toFixed(1)
           : null;
         const mMeta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
-        const extraNote = allShelf.length > perPage ? `  ·  Top ${perPage} (+${allShelf.length - perPage} in Timelapse)` : `  ·  ${year} Shelf`;
+        const orderPrefix = orderVal === 'top' ? 'Top' : (orderVal === 'recent' ? 'Latest' : (orderVal === 'chrono' ? 'First' : 'Picked'));
+        const extraNote = orderVal === 'custom'
+          ? `  ·  Handpicked · ${rangeLbl}`
+          : (allShelf.length > perPage
+            ? `  ·  ${orderPrefix} ${perPage} (+${allShelf.length - perPage} in Video)`
+            : `  ·  ${rangeLbl}`);
         return `${allShelf.length} ${allShelf.length === 1 ? mMeta.nounSingle : mMeta.nounPlural}${avg ? `  ·  ${avg}/5 Avg` : ''}${extraNote}`;
       }
       if (scope === 'year') {
@@ -5077,16 +5259,23 @@
       const mMeta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
       const shelfItems = animState
         ? animState.collageItems
-        : collectShelfItems(topic, year).slice(0, format === 'story' ? 12 : 8);
+        : getPosterCollageItems(topic, year).slice(0, format === 'story' ? 12 : 8);
       const tlStyle = (animState && animState.style) || 'pop';
       const innerPad = 36;
       const availW = cardW - innerPad * 2;
       const availH = cardH - innerPad * 2;
       if (!shelfItems.length) {
+        const rangeVal = document.getElementById('poster-collage-range')?.value || 'year';
+        const orderVal = document.getElementById('poster-collage-order')?.value || 'top';
         ctx.fillStyle = theme.muted;
         ctx.font = `700 28px ${font}`;
         ctx.textAlign = 'center';
-        ctx.fillText(`Log some ${topic.name} covers to build your ${year} collage!`, pad + cardW / 2, cardTop + cardH / 2 - 14);
+        const emptyLine = orderVal === 'custom'
+          ? 'Tap covers above to pick your custom collage!'
+          : (rangeVal === 'year'
+            ? `Log some ${topic.name} covers to build your ${year} collage!`
+            : `No ${topic.name} logged in ${FULL_MONTHS[Number(rangeVal)]} ${year} yet.`);
+        ctx.fillText(emptyLine, pad + cardW / 2, cardTop + cardH / 2 - 14);
         ctx.textAlign = 'left';
       } else {
         const cols = shelfItems.length <= 2 ? shelfItems.length : (shelfItems.length <= 4 ? 2 : (format === 'story' ? 3 : 4));
@@ -5670,7 +5859,7 @@
         (e.colors || []).forEach(cid => { if (legendCounts[cid] !== undefined) legendCounts[cid]++; });
       }
     } else if (scope === 'collage') {
-      collectShelfItems(topic, year).forEach(it => {
+      getPosterCollageItems(topic, year).forEach(it => {
         if (it.optId && legendCounts[it.optId] !== undefined) legendCounts[it.optId]++;
       });
     } else {
@@ -5713,7 +5902,32 @@
       return p ? `${me} + ${p.name} · ${state.currentYear}` : `${state.currentYear} · Partner Match`;
     }
     if (scope === 'month') return `${FULL_MONTHS[monthIdx]} ${state.currentYear} · ${topic.name}`;
+    if (scope === 'collage') {
+      const rangeVal = document.getElementById('poster-collage-range')?.value || 'year';
+      if (rangeVal !== 'year') return `${FULL_MONTHS[Number(rangeVal)]} ${state.currentYear} · ${topic.name}`;
+    }
     return `${state.currentYear} · ${topic.name}`;
+  }
+
+  function syncPosterScopeUI() {
+    const scope = document.getElementById('poster-scope').value;
+    document.getElementById('poster-month-row').style.display = scope === 'month' ? 'grid' : 'none';
+    const collageRow = document.getElementById('poster-collage-controls');
+    if (collageRow) collageRow.style.display = scope === 'collage' ? 'grid' : 'none';
+    renderPosterCustomPicker();
+  }
+
+  function updatePosterPrimaryButton() {
+    const btn = document.getElementById('poster-primary-btn');
+    if (!btn || timelapseRecording) return;
+    btn.textContent = timelapseStyle === 'none' ? 'Share / Save Image' : 'Export Video';
+  }
+
+  function syncTimelapseStylePills() {
+    document.querySelectorAll('#tl-style-pills .tl-style-pill').forEach(b => {
+      b.classList.toggle('active', b.dataset.style === timelapseStyle);
+    });
+    updatePosterPrimaryButton();
   }
 
   function openPosterStudio(opts = {}) {
@@ -5747,11 +5961,12 @@
     }
 
     posterTitleEditedByUser = false;
+    timelapseStyle = 'none';
+    syncTimelapseStylePills();
     clearTimelapsePreview();
+    syncPosterScopeUI();
     document.getElementById('poster-title-input').value = defaultPosterTitle(topic);
     document.getElementById('poster-watermark-check').checked = state.prefs.posterWatermark !== false;
-    document.getElementById('poster-month-row').style.display =
-      scopeSel.value === 'month' ? 'grid' : 'none';
     updatePosterSongStrip();
     openModal('poster-modal');
     renderPosterCanvas();
@@ -5772,11 +5987,12 @@
     openSongModal(state.currentYear, monthIdx, 'poster');
   };
 
-  ['poster-format', 'poster-scope', 'poster-month-select'].forEach(id => {
-    document.getElementById(id).onchange = () => {
+  ['poster-format', 'poster-scope', 'poster-month-select', 'poster-collage-range', 'poster-collage-order'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.onchange = () => {
       clearTimelapsePreview();
-      const scope = document.getElementById('poster-scope').value;
-      document.getElementById('poster-month-row').style.display = scope === 'month' ? 'grid' : 'none';
+      syncPosterScopeUI();
       if (!posterTitleEditedByUser) {
         document.getElementById('poster-title-input').value = defaultPosterTitle(getActiveTopic());
       }
@@ -5784,6 +6000,12 @@
       renderPosterCanvas();
     };
   });
+  document.getElementById('poster-custom-clear-btn').onclick = () => {
+    clearTimelapsePreview();
+    posterCustomPickedKeys = [];
+    renderPosterCustomPicker();
+    renderPosterCanvas();
+  };
   document.getElementById('poster-title-input').oninput = () => {
     clearTimelapsePreview();
     posterTitleEditedByUser = true;
@@ -5806,7 +6028,7 @@
   // =========================================================
   let timelapseRecording = false;
   let timelapsePreview = null;
-  let timelapseStyle = 'pop'; // 'pop' | 'slam' | 'flip' | 'scrapbook' | 'wave'
+  let timelapseStyle = 'none'; // 'none' | 'pop' | 'slam' | 'flip' | 'scrapbook' | 'wave'
   let tlStylePreviewToken = 0;
   let tlStylePreviewRaf = null;
   let tlStylePreviewActive = false;
@@ -5879,11 +6101,14 @@
     try {
       if (scope === 'collage') {
         const perPage = format === 'story' ? 12 : 8;
-        const allItems = collectShelfItems(topic, year).slice(0, 36).map((it, idx) => ({ ...it, _animKey: idx }));
+        const allItems = getPosterCollageItems(topic, year).slice(0, 36).map((it, idx) => ({ ...it, _animKey: idx }));
         const pageItems = allItems.slice(0, perPage);
         if (!pageItems.length) {
           cancelTimelapseStylePreview();
-          showToast(`Log at least 1 ${topic.name} cover first to preview`);
+          const orderVal = document.getElementById('poster-collage-order')?.value || 'top';
+          showToast(orderVal === 'custom'
+            ? 'Tap at least 1 cover above to preview'
+            : `No ${topic.name} covers in this range to preview`);
           await renderPosterCanvas(null);
           return;
         }
@@ -6079,12 +6304,15 @@
   document.querySelectorAll('#tl-style-pills .tl-style-pill').forEach(btn => {
     btn.onclick = () => {
       if (timelapseRecording) return;
-      timelapseStyle = btn.dataset.style || 'pop';
-      document.querySelectorAll('#tl-style-pills .tl-style-pill').forEach(b => {
-        b.classList.toggle('active', b.dataset.style === timelapseStyle);
-      });
+      timelapseStyle = btn.dataset.style || 'none';
+      syncTimelapseStylePills();
       hapticTap(6);
-      playTimelapseStylePreview();
+      if (timelapseStyle === 'none') {
+        clearTimelapsePreview();
+        renderPosterCanvas(null);
+      } else {
+        playTimelapseStylePreview();
+      }
     };
   });
 
@@ -6130,7 +6358,7 @@
     const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
     if (!mimeType) return showToast('No supported video codec found — use Share / Save');
 
-    const btn = document.getElementById('poster-timelapse-btn');
+    const btn = document.getElementById('poster-primary-btn');
     const origText = btn.textContent;
     timelapseRecording = true;
     btn.disabled = true;
@@ -6146,7 +6374,7 @@
 
       // Pre-validate & pre-cache assets per scope so every frame renders flicker-free at 30fps (Aesthetic pacing)
       const speedMult = 1.0;
-      const style = timelapseStyle || 'pop';
+      const style = timelapseStyle === 'none' ? 'pop' : (timelapseStyle || 'pop');
       const perPage = format === 'story' ? 12 : 8;
       let allCollageItems = [];
       let collageImgMap = null;
@@ -6155,9 +6383,12 @@
 
       if (scope === 'collage') {
         // Support up to 36 covers across automatic multi-page chapters (e.g., 31 books -> 3 smooth pages!)
-        allCollageItems = collectShelfItems(topic, year).slice(0, 36).map((it, idx) => ({ ...it, _animKey: idx }));
+        allCollageItems = getPosterCollageItems(topic, year).slice(0, 36).map((it, idx) => ({ ...it, _animKey: idx }));
         if (!allCollageItems.length) {
-          showToast(`Log at least 1 ${topic.name} cover first to record a collage timelapse`);
+          const orderVal = document.getElementById('poster-collage-order')?.value || 'top';
+          showToast(orderVal === 'custom'
+            ? 'Tap at least 1 cover above to export a video'
+            : `No ${topic.name} covers in this range to export`);
           return;
         }
         btn.textContent = 'Loading covers…';
@@ -6415,24 +6646,11 @@
     } finally {
       timelapseRecording = false;
       btn.disabled = false;
-      btn.textContent = origText;
+      updatePosterPrimaryButton();
     }
   }
 
-  document.getElementById('poster-timelapse-btn').onclick = exportTimelapseVideo;
-  document.getElementById('poster-video-back-btn').onclick = clearTimelapsePreview;
-  document.getElementById('poster-video-share-btn').onclick = async () => {
-    if (!timelapsePreview) return;
-    try {
-      const file = new File([timelapsePreview.blob], timelapsePreview.fileName, { type: timelapsePreview.mimeType });
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: `My ${state.currentYear} on Huelet` });
-        return;
-      }
-    } catch (e) { if (e && e.name === 'AbortError') return; }
-    downloadTimelapseVideo();
-  };
-  document.getElementById('poster-share-btn').onclick = async () => {
+  async function sharePosterImage() {
     if (tlStylePreviewActive) {
       cancelTimelapseStylePreview();
       await renderPosterCanvas(null);
@@ -6447,6 +6665,26 @@
       }
     } catch (e) { if (e && e.name === 'AbortError') return; }
     downloadPosterPng();
+  }
+
+  document.getElementById('poster-primary-btn').onclick = () => {
+    if (timelapseStyle === 'none') sharePosterImage();
+    else exportTimelapseVideo();
+  };
+  document.getElementById('poster-video-back-btn').onclick = () => {
+    clearTimelapsePreview();
+    updatePosterPrimaryButton();
+  };
+  document.getElementById('poster-video-share-btn').onclick = async () => {
+    if (!timelapsePreview) return;
+    try {
+      const file = new File([timelapsePreview.blob], timelapsePreview.fileName, { type: timelapsePreview.mimeType });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: `My ${state.currentYear} on Huelet` });
+        return;
+      }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    downloadTimelapseVideo();
   };
 
   // =========================================================

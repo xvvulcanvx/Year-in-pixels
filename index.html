@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=47" />
+  <link rel="stylesheet" href="./styles.css?v=48" />
 </head>
 <body>
   <div class="app-shell">
@@ -416,6 +416,32 @@
         </div>
       </div>
 
+      <!-- Cover Collage Range & Order Controls -->
+      <div class="poster-controls" id="poster-collage-controls" style="display:none;">
+        <div>
+          <label class="field-label" for="poster-collage-range">Collage Range</label>
+          <select id="poster-collage-range"></select>
+        </div>
+        <div>
+          <label class="field-label" for="poster-collage-order">Order</label>
+          <select id="poster-collage-order">
+            <option value="top">Top Rated</option>
+            <option value="recent">Most Recent</option>
+            <option value="chrono">Chronological</option>
+            <option value="custom">Pick My Own</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Hand-Pick Collage Covers Tray -->
+      <div class="poster-custom-picker" id="poster-custom-picker" style="display:none;">
+        <div class="poster-custom-head">
+          <span id="poster-custom-count">Tap covers in order (0 / 12)</span>
+          <button type="button" class="text-link" id="poster-custom-clear-btn">Clear</button>
+        </div>
+        <div class="poster-custom-grid" id="poster-custom-grid"></div>
+      </div>
+
       <!-- Song of the Month banner control when exporting a Monthly Wrap-Up -->
       <div class="poster-song-strip" id="poster-song-strip" style="display:none;">
         <span id="poster-song-summary" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">♫ No Song of the Month set yet</span>
@@ -432,14 +458,15 @@
         <span>Show subtle branding footer on poster</span>
       </label>
 
-      <!-- Timelapse Animation Style -->
+      <!-- Animation / Motion Style -->
       <div class="tl-controls-box" id="tl-controls-box">
         <div class="tl-controls-head">
-          <span class="field-label" style="margin:0;">Timelapse Style</span>
+          <span class="field-label" style="margin:0;">Style</span>
           <span class="tl-preview-hint">Tap to preview</span>
         </div>
-        <div class="tl-style-pills" id="tl-style-pills" role="radiogroup" aria-label="Timelapse animation style">
-          <button type="button" class="tl-style-pill active" data-style="pop">Pop</button>
+        <div class="tl-style-pills" id="tl-style-pills" role="radiogroup" aria-label="Poster animation style">
+          <button type="button" class="tl-style-pill active" data-style="none">Static</button>
+          <button type="button" class="tl-style-pill" data-style="pop">Pop</button>
           <button type="button" class="tl-style-pill" data-style="slam">Slam</button>
           <button type="button" class="tl-style-pill" data-style="flip">Flip</button>
           <button type="button" class="tl-style-pill" data-style="scrapbook">Scrapbook</button>
@@ -454,8 +481,7 @@
       </div>
 
       <div class="btn-row" id="poster-actions-row">
-        <button class="btn btn-secondary" id="poster-timelapse-btn">Timelapse</button>
-        <button class="btn btn-primary" id="poster-share-btn">Share / Save</button>
+        <button class="btn btn-primary" id="poster-primary-btn" style="flex:1;">Share / Save Image</button>
       </div>
 
       <div class="btn-row" id="poster-video-actions-row" style="display:none;">
@@ -918,6 +944,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=47"></script>
+  <script src="./app.js?v=48"></script>
 </body>
 </html>
