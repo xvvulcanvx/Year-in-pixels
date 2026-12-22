@@ -5673,19 +5673,288 @@
   let timelapseRecording = false;
   let timelapsePreview = null;
   let timelapseStyle = 'pop'; // 'pop' | 'slam' | 'flip' | 'scrapbook' | 'wave'
+  let tlStylePreviewToken = 0;
+  let tlStylePreviewRaf = null;
+  let tlStylePreviewActive = false;
+  const tlLiveImgCache = new Map();
+  const TL_STYLE_LABELS = {
+    pop: 'Pop',
+    slam: 'Slam',
+    flip: 'Flip',
+    scrapbook: 'Scrapbook',
+    wave: 'Wave'
+  };
+
+  function cancelTimelapseStylePreview() {
+    tlStylePreviewToken++;
+    tlStylePreviewActive = false;
+    if (tlStylePreviewRaf) {
+      cancelAnimationFrame(tlStylePreviewRaf);
+      tlStylePreviewRaf = null;
+    }
+    const badge = document.getElementById('tl-preview-badge');
+    if (badge) badge.style.display = 'none';
+  }
+
+  async function loadCachedLivePreviewImg(key, loader) {
+    if (key && tlLiveImgCache.has(key)) return tlLiveImgCache.get(key);
+    const img = await loader();
+    if (key) tlLiveImgCache.set(key, img);
+    return img;
+  }
+
+  async function playTimelapseStylePreview() {
+    if (timelapseRecording) return;
+    clearTimelapsePreview();
+    const myToken = ++tlStylePreviewToken;
+    const style = timelapseStyle || 'pop';
+    const topic = getActiveTopic();
+    const year = state.currentYear;
+    const format = document.getElementById('poster-format').value;
+    const scope = document.getElementById('poster-scope').value;
+    const monthIdx = Number(document.getElementById('poster-month-select').value || 0);
+    const yearData = (state.entries[topic.id] || {})[year] || {};
+    const validIds = new Set(topic.options.map(o => o.id));
+    const badge = document.getElementById('tl-preview-badge');
+
+    const showBadge = () => {
+      if (!badge || myToken !== tlStylePreviewToken) return;
+      badge.textContent = `Preview · ${TL_STYLE_LABELS[style] || style}`;
+      badge.style.display = 'inline-flex';
+    };
+
+    const runLoop = (durationMs, renderAtMs) => new Promise((resolve) => {
+      const startTs = performance.now();
+      const step = async (now) => {
+        if (myToken !== tlStylePreviewToken) { resolve(false); return; }
+        const elapsed = Math.min(durationMs, Math.max(0, now - startTs));
+        await renderAtMs(elapsed);
+        if (myToken !== tlStylePreviewToken) { resolve(false); return; }
+        if (elapsed >= durationMs) {
+          resolve(true);
+          return;
+        }
+        tlStylePreviewRaf = requestAnimationFrame(step);
+      };
+      tlStylePreviewRaf = requestAnimationFrame(step);
+    });
+
+    tlStylePreviewActive = true;
+    showBadge();
+
+    try {
+      if (scope === 'collage') {
+        const perPage = format === 'story' ? 12 : 8;
+        const allItems = collectShelfItems(topic, year).slice(0, 36).map((it, idx) => ({ ...it, _animKey: idx }));
+        const pageItems = allItems.slice(0, perPage);
+        if (!pageItems.length) {
+          cancelTimelapseStylePreview();
+          showToast(`Log at least 1 ${topic.name} cover first to preview`);
+          await renderPosterCanvas(null);
+          return;
+        }
+
+        const collageImgMap = new Map();
+        await Promise.all(pageItems.map(async (it) => {
+          const cacheKey = it.photoKey || it.coverUrl || '';
+          const img = await loadCachedLivePreviewImg(cacheKey, async () => {
+            const cached = it.photoKey ? await PhotoVault.get(it.photoKey) : null;
+            return cached ? await loadDataUrlImage(cached) : await loadCanvasSafeImage(it.coverUrl || '');
+          });
+          collageImgMap.set(it._animKey, img);
+        }));
+        if (myToken !== tlStylePreviewToken) return;
+
+        const cols = pageItems.length <= 2 ? pageItems.length : (pageItems.length <= 4 ? 2 : (format === 'story' ? 3 : 4));
+        const indexed = pageItems.map((_, idx) => ({ idx, diag: (idx % cols) + Math.floor(idx / cols) * 1.15 }));
+        indexed.sort((a, b) => a.diag - b.diag || a.idx - b.idx);
+        const waveOrder = new Array(pageItems.length);
+        indexed.forEach((o, r) => { waveOrder[o.idx] = r; });
+
+        const totalPages = Math.max(1, Math.ceil(allItems.length / perPage));
+        const introMs = 150;
+        const paintMs = Math.max(1250, Math.min(2350, pageItems.length * 220));
+        const holdMs = 450;
+        const totalMs = introMs + paintMs + holdMs;
+        let frameIdx = 0;
+
+        const completed = await runLoop(totalMs, async (elapsed) => {
+          frameIdx++;
+          if (elapsed < introMs) {
+            await renderPosterCanvas({
+              style,
+              collageItems: pageItems,
+              collageImgMap,
+              waveOrder,
+              revealItemsFloat: 0,
+              cumulativeShown: 0,
+              totalCollageCount: allItems.length,
+              pageIdx: 0,
+              totalPages,
+              introAlpha: easeOutCubic(Math.max(0.08, elapsed / introMs))
+            });
+            return;
+          }
+          const paintP = Math.min(1, (elapsed - introMs) / paintMs);
+          const revealFloat = paintP * (pageItems.length + 1.35);
+          const shownOnPage = Math.min(pageItems.length, Math.floor(revealFloat));
+
+          let shakeX = 0, shakeY = 0;
+          if (style === 'slam' && paintP < 1) {
+            const frac = revealFloat - Math.floor(revealFloat);
+            if (frac > 0.68 && frac < 0.92 && shownOnPage > 0) {
+              const mag = (1 - (frac - 0.68) / 0.24) * 4;
+              shakeX = (frameIdx % 2 === 0 ? 1 : -1) * mag;
+              shakeY = (frameIdx % 3 === 0 ? 1 : -1) * mag * 0.7;
+            }
+          }
+
+          await renderPosterCanvas({
+            style,
+            collageItems: pageItems,
+            collageImgMap,
+            waveOrder,
+            revealItemsFloat: revealFloat,
+            cumulativeShown: shownOnPage,
+            totalCollageCount: allItems.length,
+            pageIdx: 0,
+            totalPages,
+            shakeX,
+            shakeY
+          });
+        });
+
+        if (completed && myToken === tlStylePreviewToken) {
+          cancelTimelapseStylePreview();
+          await renderPosterCanvas(null);
+        }
+        return;
+      }
+
+      // Year, Month, or Partner live style preview
+      let filledKeys = [];
+      let songImg = null;
+      if (scope === 'partner') {
+        const partnerForPoster = getActivePartner() || state.partners.find(p => p.year === year) || state.partners[0] || null;
+        if (!partnerForPoster) {
+          cancelTimelapseStylePreview();
+          showToast('Add a partner snapshot first to preview');
+          await renderPosterCanvas(null);
+          return;
+        }
+        const keySet = new Set();
+        Object.keys(yearData).forEach(dk => {
+          if ((yearData[dk].colors || []).some(cid => validIds.has(cid))) keySet.add(dk);
+        });
+        Object.keys(partnerForPoster.days || {}).forEach(dk => {
+          if ((partnerForPoster.days[dk] || []).length) keySet.add(dk);
+        });
+        filledKeys = Array.from(keySet).sort();
+      } else {
+        filledKeys = Object.keys(yearData)
+          .filter(dk => {
+            const cols = (yearData[dk].colors || []).filter(cid => validIds.has(cid));
+            if (!cols.length) return false;
+            if (scope === 'month') return parseDateKey(dk).monthIndex === monthIdx;
+            return true;
+          })
+          .sort();
+        if (scope === 'month' && getMonthlySong(year, monthIdx)) {
+          const aKey = songArtKey(year, monthIdx);
+          songImg = await loadCachedLivePreviewImg(`song|${aKey}`, async () => {
+            const cachedArt = PhotoVault.keys.has(aKey) ? await PhotoVault.get(aKey) : null;
+            return await loadDataUrlImage(cachedArt);
+          });
+          if (myToken !== tlStylePreviewToken) return;
+        }
+      }
+
+      if (!filledKeys.length) {
+        cancelTimelapseStylePreview();
+        showToast(scope === 'month'
+          ? `Log at least 1 day in ${FULL_MONTHS[monthIdx]} to preview`
+          : 'Log at least 1 day first to preview');
+        await renderPosterCanvas(null);
+        return;
+      }
+
+      const orderedKeys = style === 'wave'
+        ? filledKeys.slice().sort((a, b) => {
+            const pa = parseDateKey(a), pb = parseDateKey(b);
+            return (pa.monthIndex * 2.2 + pa.day * 0.7) - (pb.monthIndex * 2.2 + pb.day * 0.7);
+          })
+        : filledKeys;
+      const revealKeyOrder = new Map();
+      orderedKeys.forEach((dk, i) => revealKeyOrder.set(dk, i));
+
+      const introMs = 150;
+      const paintMs = scope === 'month' ? 1550 : 1950;
+      const finaleMs = (scope === 'partner' || (scope === 'month' && getMonthlySong(year, monthIdx))) ? 420 : 120;
+      const holdMs = 380;
+      const totalMs = introMs + paintMs + finaleMs + holdMs;
+
+      const completed = await runLoop(totalMs, async (elapsed) => {
+        if (elapsed < introMs) {
+          await renderPosterCanvas({
+            style,
+            revealKeyOrder,
+            revealFloat: 0,
+            revealedCount: 0,
+            currentMonthLabel: String(year),
+            songImg,
+            songReveal: 0,
+            vibeReveal: 0,
+            introAlpha: easeOutCubic(Math.max(0.08, elapsed / introMs))
+          });
+          return;
+        }
+        const pe = elapsed - introMs;
+        const paintP = Math.min(1, pe / paintMs);
+        const finaleP = pe <= paintMs ? 0 : Math.min(1, (pe - paintMs) / Math.max(1, finaleMs));
+        const maxFloat = orderedKeys.length + 2.4;
+        const revealFloat = paintP * maxFloat;
+        const revealedCount = Math.min(orderedKeys.length, Math.floor(revealFloat));
+        const latestKey = revealedCount > 0 ? orderedKeys[revealedCount - 1] : orderedKeys[0];
+        const latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
+
+        await renderPosterCanvas({
+          style,
+          revealKeyOrder,
+          revealFloat,
+          revealedCount,
+          currentMonthLabel: latestM ? `${latestM} ${year}` : String(year),
+          songImg,
+          songReveal: scope === 'month' ? finaleP : 1,
+          vibeReveal: scope === 'partner' ? finaleP : 1
+        });
+      });
+
+      if (completed && myToken === tlStylePreviewToken) {
+        cancelTimelapseStylePreview();
+        await renderPosterCanvas(null);
+      }
+    } catch (err) {
+      if (myToken === tlStylePreviewToken) {
+        cancelTimelapseStylePreview();
+        await renderPosterCanvas(null);
+      }
+    }
+  }
 
   document.querySelectorAll('#tl-style-pills .tl-style-pill').forEach(btn => {
     btn.onclick = () => {
+      if (timelapseRecording) return;
       timelapseStyle = btn.dataset.style || 'pop';
       document.querySelectorAll('#tl-style-pills .tl-style-pill').forEach(b => {
         b.classList.toggle('active', b.dataset.style === timelapseStyle);
       });
-      clearTimelapsePreview();
       hapticTap(6);
+      playTimelapseStylePreview();
     };
   });
 
   function clearTimelapsePreview() {
+    cancelTimelapseStylePreview();
     const vid = document.getElementById('poster-video-preview');
     const canvas = document.getElementById('poster-canvas');
     const posterRow = document.getElementById('poster-actions-row');
@@ -6030,6 +6299,10 @@
     downloadTimelapseVideo();
   };
   document.getElementById('poster-share-btn').onclick = async () => {
+    if (tlStylePreviewActive) {
+      cancelTimelapseStylePreview();
+      await renderPosterCanvas(null);
+    }
     const canvas = document.getElementById('poster-canvas');
     try {
       const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
@@ -8160,7 +8433,10 @@
     if (id === 'day-modal') { cancelDayCoverSearch(); pendingBacklogMoveId = null; }
     if (id === 'song-modal') cancelSongSearch();
     if (id === 'appearance-modal') clearNonePreviewTimers();
-    if (id === 'poster-modal') clearTimelapsePreview();
+    if (id === 'poster-modal') {
+      clearTimelapsePreview();
+      tlLiveImgCache.clear();
+    }
     document.getElementById(id).classList.remove('open');
     if (id === 'day-modal' && dayModalReturnToCapsule) {
       restoreFromDayModalToCapsule();
