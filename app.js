@@ -1968,6 +1968,7 @@
           split.appendChild(left);
           split.appendChild(right);
           cell.appendChild(split);
+          cell.classList.add('has-multi');
           if (validColors.length || pOpt) cell.classList.add('filled');
         } else if (isCircleStyle) {
           if (validColors.length === 1) {
@@ -1977,7 +1978,7 @@
             dot.style.background = optionMap[validColors[0]];
             cell.appendChild(dot);
           } else if (validColors.length > 1) {
-            cell.classList.add('filled');
+            cell.classList.add('filled', 'has-multi');
             const dotsWrap = document.createElement('div');
             dotsWrap.className = 'dots-container';
             dotsWrap.dataset.count = String(Math.min(validColors.length, 9));
@@ -1998,6 +1999,7 @@
             cell.classList.add('filled');
             cell.style.background = optionMap[validColors[0]];
           } else if (validColors.length > 1) {
+            cell.classList.add('has-multi');
             const dotsWrap = document.createElement('div');
             dotsWrap.className = 'dots-container';
             dotsWrap.dataset.count = String(Math.min(validColors.length, 9));
