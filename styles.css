@@ -3769,22 +3769,190 @@ html[data-pixel-style="circle"]  .anim-demo-dot { border-radius: 50%; }
 }
 .style-sample span { width: 10px; height: 10px; display: block; }
 
+.topic-options-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.topic-options-count {
+  font-size: 0.7rem;
+  font-weight: 650;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.edit-option-item {
+  margin-bottom: 8px;
+}
+
 .edit-option-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
 }
 
-input[type="color"] {
-  width: 38px;
-  height: 38px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--bg);
+.opt-swatch-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
   cursor: pointer;
-  padding: 2px;
   flex-shrink: 0;
+  padding: 0;
+  position: relative;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.opt-swatch-btn:hover { transform: scale(1.05); }
+.opt-swatch-btn.open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2.5px var(--accent-soft);
+}
+.opt-swatch-btn.locked {
+  cursor: default;
+  opacity: 0.92;
+}
+.opt-swatch-btn.locked:hover { transform: none; }
+
+/* Aesthetic Huelet Color Picker Tray (2D Saturation/Value Box + Rainbow Hue Slider + 16 Curated Swatches) */
+.hue-picker-tray {
+  margin-top: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  animation: modalIn 0.14s ease;
+}
+
+.hue-sv-box {
+  position: relative;
+  width: 100%;
+  height: 112px;
+  border-radius: 9px;
+  cursor: crosshair;
+  touch-action: none;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
+
+.hue-sv-white {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #ffffff 0%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+
+.hue-sv-black {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, #000000 100%);
+  pointer-events: none;
+}
+
+.hue-sv-thumb {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.hue-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hue-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff3b30 0%, #ff9500 16%, #ffcc00 32%, #34c759 48%, #32ade6 64%, #5856d6 80%, #ff2d55 96%, #ff3b30 100%);
+  outline: none;
+  cursor: pointer;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+}
+
+.hue-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid rgba(0, 0, 0, 0.28);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.32);
+  cursor: pointer;
+}
+
+.hue-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid rgba(0, 0, 0, 0.28);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.32);
+  cursor: pointer;
+}
+
+.hue-swatches-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+}
+
+.hue-preset-swatch {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  border-radius: 7px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+  transition: transform 0.1s ease, border-color 0.12s ease;
+}
+
+.hue-preset-swatch:hover { transform: scale(1.1); }
+.hue-preset-swatch.active {
+  border-color: var(--text);
+  transform: scale(1.08);
+}
+
+.hue-picker-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hue-hex-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.hue-hex-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.16);
 }
 
 .preset-pills {

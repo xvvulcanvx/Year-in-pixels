@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=60" />
+  <link rel="stylesheet" href="./styles.css?v=61" />
 </head>
 <body>
   <div class="app-shell">
@@ -634,7 +634,10 @@
         Allow multiple colored dots per day
       </label>
 
-      <div class="field-label">Colors &amp; Labels</div>
+      <div class="topic-options-head">
+        <span class="field-label" id="topic-options-label" style="margin:0;">Colors &amp; Labels</span>
+        <span class="topic-options-count" id="topic-options-count"></span>
+      </div>
       <div id="topic-options-editor"></div>
       <button class="btn btn-secondary" id="add-option-btn" style="width:100%; margin-top:4px;">+ Add Color Option</button>
 
@@ -953,6 +956,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=60"></script>
+  <script src="./app.js?v=61"></script>
 </body>
 </html>

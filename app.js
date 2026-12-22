@@ -8773,7 +8773,49 @@
   document.getElementById('topic-move-left-btn').onclick = () => moveEditingTopic(-1);
   document.getElementById('topic-move-right-btn').onclick = () => moveEditingTopic(1);
 
+  const MAX_TOPIC_OPTIONS = 8;
+  const HUELET_CURATED_SWATCHES = [
+    '#2ea87e', '#74b868', '#5ca4a9', '#4f86c6', '#6b6fd6', '#9d7cd8', '#c86b98', '#d4749c',
+    '#dc5868', '#e07a5f', '#e3874f', '#e5b348', '#d4a373', '#8c9a6e', '#6f7c8a', '#524b5c'
+  ];
+
+  function hexToHsv(hex) {
+    const clean = String(hex || '#2ea87e').replace('#', '').trim();
+    const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean.padEnd(6, '0').slice(0, 6);
+    const n = parseInt(full, 16);
+    const r = ((n >> 16) & 255) / 255;
+    const g = ((n >> 8) & 255) / 255;
+    const b = (n & 255) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const d = max - min;
+    let h = 0;
+    if (d !== 0) {
+      if (max === r) h = 60 * (((g - b) / d) % 6);
+      else if (max === g) h = 60 * ((b - r) / d + 2);
+      else h = 60 * ((r - g) / d + 4);
+    }
+    if (h < 0) h += 360;
+    const s = max === 0 ? 0 : d / max;
+    return { h, s, v: max };
+  }
+
+  function hsvToHex(h, s, v) {
+    const c = v * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = v - c;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const toHex = (u) => Math.round(Math.max(0, Math.min(255, (u + m) * 255))).toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+
   let draftMediaType = 'none';
+  let openColorPickerIdx = -1;
 
   function syncTopicModeControls() {
     const isRatedMode = draftMediaType !== 'none';
@@ -8781,10 +8823,29 @@
     const multiCheck = document.getElementById('topic-multi-check');
     if (multiWrap) multiWrap.style.display = isRatedMode ? 'none' : 'flex';
     if (isRatedMode && multiCheck) multiCheck.checked = false;
+
+    const lbl = document.getElementById('topic-options-label');
+    const cnt = document.getElementById('topic-options-count');
+    const addBtn = document.getElementById('add-option-btn');
+    if (isRatedMode) {
+      if (lbl) lbl.textContent = 'Rating Labels (1–5 Scale)';
+      if (cnt) cnt.textContent = '5 levels';
+      if (addBtn) addBtn.style.display = 'none';
+    } else {
+      if (lbl) lbl.textContent = 'Colors & Labels';
+      if (cnt) cnt.textContent = `${draftOptions.length} / ${MAX_TOPIC_OPTIONS}`;
+      if (addBtn) {
+        addBtn.style.display = 'block';
+        const atMax = draftOptions.length >= MAX_TOPIC_OPTIONS;
+        addBtn.disabled = atMax;
+        addBtn.textContent = atMax ? `Max ${MAX_TOPIC_OPTIONS} Color Options` : '+ Add Color Option';
+      }
+    }
   }
 
   function openTopicModal(topicId) {
     editingTopicId = topicId;
+    openColorPickerIdx = -1;
     const isNew = !topicId;
     document.getElementById('topic-modal-title').textContent = isNew ? 'Create New Topic' : 'Edit Topic';
     document.getElementById('presets-section').style.display = isNew ? 'block' : 'none';
@@ -8824,6 +8885,7 @@
       b.className = 'preset-btn';
       b.textContent = p.name;
       b.onclick = () => {
+        openColorPickerIdx = -1;
         wrap.querySelectorAll('.preset-btn').forEach(btn => btn.classList.toggle('active', btn === b));
         document.getElementById('topic-name-input').value = p.mediaType === 'rated' ? '' : p.name;
         draftMediaType = p.mediaType || 'none';
@@ -8839,17 +8901,143 @@
     });
   }
 
+  function buildHueletColorTray(idx, swatchBtn) {
+    const tray = document.createElement('div');
+    tray.className = 'hue-picker-tray';
+
+    let hsv = hexToHsv(draftOptions[idx].color);
+
+    const svBox = document.createElement('div');
+    svBox.className = 'hue-sv-box';
+    svBox.innerHTML = '<div class="hue-sv-white"></div><div class="hue-sv-black"></div>';
+    const svThumb = document.createElement('div');
+    svThumb.className = 'hue-sv-thumb';
+    svBox.appendChild(svThumb);
+
+    const sliderWrap = document.createElement('div');
+    sliderWrap.className = 'hue-slider-wrap';
+    const hueSlider = document.createElement('input');
+    hueSlider.type = 'range';
+    hueSlider.className = 'hue-slider';
+    hueSlider.min = '0';
+    hueSlider.max = '359';
+    hueSlider.value = String(Math.round(hsv.h));
+    hueSlider.setAttribute('aria-label', 'Color hue');
+    sliderWrap.appendChild(hueSlider);
+
+    const swatchesGrid = document.createElement('div');
+    swatchesGrid.className = 'hue-swatches-grid';
+    const swatchEls = [];
+
+    const foot = document.createElement('div');
+    foot.className = 'hue-picker-foot';
+    const hexChip = document.createElement('span');
+    hexChip.className = 'hue-hex-chip';
+    const hexDot = document.createElement('span');
+    hexDot.className = 'hue-hex-dot';
+    const hexTxt = document.createElement('span');
+    hexChip.appendChild(hexDot);
+    hexChip.appendChild(hexTxt);
+
+    const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'text-link';
+    doneBtn.textContent = 'Done';
+    doneBtn.onclick = () => {
+      openColorPickerIdx = -1;
+      renderTopicOptionsEditor();
+    };
+    foot.appendChild(hexChip);
+    foot.appendChild(doneBtn);
+
+    const applyHsvUI = () => {
+      const hex = hsvToHex(hsv.h, hsv.s, hsv.v);
+      draftOptions[idx].color = hex;
+      swatchBtn.style.background = hex;
+      svBox.style.background = hsvToHex(hsv.h, 1, 1);
+      svThumb.style.left = `${(hsv.s * 100).toFixed(1)}%`;
+      svThumb.style.top = `${((1 - hsv.v) * 100).toFixed(1)}%`;
+      svThumb.style.background = hex;
+      hueSlider.value = String(Math.round(hsv.h));
+      hexDot.style.background = hex;
+      hexTxt.textContent = hex.toUpperCase();
+      swatchEls.forEach(({ el, col }) => {
+        el.classList.toggle('active', col.toLowerCase() === hex.toLowerCase());
+      });
+    };
+
+    HUELET_CURATED_SWATCHES.forEach(col => {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'hue-preset-swatch';
+      sw.style.background = col;
+      sw.title = col.toUpperCase();
+      sw.setAttribute('aria-label', `Select color ${col}`);
+      sw.onclick = () => {
+        hsv = hexToHsv(col);
+        applyHsvUI();
+        hapticTap(5);
+      };
+      swatchEls.push({ el: sw, col });
+      swatchesGrid.appendChild(sw);
+    });
+
+    const updateFromPointer = (ev) => {
+      const rect = svBox.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      hsv.s = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+      hsv.v = Math.max(0, Math.min(1, 1 - (ev.clientY - rect.top) / rect.height));
+      applyHsvUI();
+    };
+
+    svBox.addEventListener('pointerdown', (ev) => {
+      svBox.setPointerCapture(ev.pointerId);
+      updateFromPointer(ev);
+    });
+    svBox.addEventListener('pointermove', (ev) => {
+      if (ev.buttons > 0 || ev.pressure > 0) updateFromPointer(ev);
+    });
+
+    hueSlider.oninput = (ev) => {
+      hsv.h = Number(ev.target.value) || 0;
+      applyHsvUI();
+    };
+
+    applyHsvUI();
+    tray.appendChild(svBox);
+    tray.appendChild(sliderWrap);
+    tray.appendChild(swatchesGrid);
+    tray.appendChild(foot);
+    return tray;
+  }
+
   function renderTopicOptionsEditor() {
     const container = document.getElementById('topic-options-editor');
     container.innerHTML = '';
+    const isRatedMode = draftMediaType !== 'none';
+
     draftOptions.forEach((opt, idx) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'edit-option-item';
+
       const row = document.createElement('div');
       row.className = 'edit-option-row';
 
-      const colorInput = document.createElement('input');
-      colorInput.type = 'color';
-      colorInput.value = opt.color;
-      colorInput.oninput = (e) => { draftOptions[idx].color = e.target.value; };
+      const swatchBtn = document.createElement('button');
+      swatchBtn.type = 'button';
+      swatchBtn.className = 'opt-swatch-btn'
+        + (openColorPickerIdx === idx && !isRatedMode ? ' open' : '')
+        + (isRatedMode ? ' locked' : '');
+      swatchBtn.style.background = opt.color;
+      swatchBtn.setAttribute('aria-label', isRatedMode ? `Huelet score color ${opt.label}` : `Pick color for ${opt.label}`);
+      swatchBtn.title = isRatedMode ? 'Synced with Huelet 1–5 Score scale' : 'Tap to pick color';
+      if (!isRatedMode) {
+        swatchBtn.onclick = () => {
+          openColorPickerIdx = openColorPickerIdx === idx ? -1 : idx;
+          hapticTap(5);
+          renderTopicOptionsEditor();
+        };
+      }
 
       const textInput = document.createElement('input');
       textInput.type = 'text';
@@ -8857,26 +9045,46 @@
       textInput.placeholder = 'Label name';
       textInput.oninput = (e) => { draftOptions[idx].label = e.target.value; };
 
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'icon-btn';
-      delBtn.textContent = '✕';
-      delBtn.setAttribute('aria-label', 'Remove option');
-      delBtn.onclick = () => { if (draftOptions.length <= 1) return; draftOptions.splice(idx, 1); renderTopicOptionsEditor(); };
-
-      row.appendChild(colorInput);
+      row.appendChild(swatchBtn);
       row.appendChild(textInput);
-      row.appendChild(delBtn);
-      container.appendChild(row);
+
+      if (!isRatedMode) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'icon-btn';
+        delBtn.textContent = '✕';
+        delBtn.setAttribute('aria-label', 'Remove option');
+        delBtn.onclick = () => {
+          if (draftOptions.length <= 1) return;
+          draftOptions.splice(idx, 1);
+          if (openColorPickerIdx === idx) openColorPickerIdx = -1;
+          else if (openColorPickerIdx > idx) openColorPickerIdx--;
+          syncTopicModeControls();
+          renderTopicOptionsEditor();
+        };
+        row.appendChild(delBtn);
+      }
+
+      wrap.appendChild(row);
+      if (!isRatedMode && openColorPickerIdx === idx) {
+        wrap.appendChild(buildHueletColorTray(idx, swatchBtn));
+      }
+      container.appendChild(wrap);
     });
+    syncTopicModeControls();
   }
 
   document.getElementById('add-option-btn').onclick = () => {
-    const nextColor = DEFAULT_PALETTE[draftOptions.length % DEFAULT_PALETTE.length];
+    if (draftMediaType !== 'none' || draftOptions.length >= MAX_TOPIC_OPTIONS) return;
+    const used = new Set(draftOptions.map(o => String(o.color || '').toLowerCase()));
+    const nextColor = HUELET_CURATED_SWATCHES.find(c => !used.has(c.toLowerCase()))
+      || DEFAULT_PALETTE[draftOptions.length % DEFAULT_PALETTE.length];
     draftOptions.push({
       id: 'opt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       label: 'Option ' + (draftOptions.length + 1), color: nextColor
     });
+    openColorPickerIdx = draftOptions.length - 1;
+    syncTopicModeControls();
     renderTopicOptionsEditor();
   };
 
