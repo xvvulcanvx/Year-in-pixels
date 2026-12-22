@@ -4840,6 +4840,36 @@
     return 1 - Math.pow(1 - x, 3);
   }
 
+  function easeInQuart(t) {
+    const x = Math.max(0, Math.min(1, t));
+    return x * x * x * x;
+  }
+
+  function computeSlamThudShake(revealFloat, itemCount, stepIdx, div = 1.35, maxAmp = 11) {
+    // Impact hits at exact tileProg = 0.52
+    let bestDecay = 0;
+    let bestPhase = 0;
+    const hitStart = 0.52;
+    const hitEnd = 0.84;
+    for (let i = 0; i < itemCount; i++) {
+      const tp = (revealFloat - i) / div;
+      if (tp >= hitStart && tp <= hitEnd) {
+        const u = (tp - hitStart) / (hitEnd - hitStart);
+        const decay = Math.pow(1 - u, 2.2);
+        if (decay > bestDecay) {
+          bestDecay = decay;
+          bestPhase = u;
+        }
+      }
+    }
+    if (bestDecay <= 0.01) return { shakeX: 0, shakeY: 0 };
+    // Initial heavy downward thud followed by tight damped micro-rebound
+    const amp = maxAmp * bestDecay;
+    const shakeY = bestPhase < 0.25 ? amp : Math.sin(bestPhase * Math.PI * 5) * amp * 0.72;
+    const shakeX = (stepIdx % 2 === 0 ? 1 : -1) * amp * 0.45;
+    return { shakeX, shakeY };
+  }
+
   function drawStyledPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle, p, style, seed) {
     if (!cols.length || p >= 1) {
       drawPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle);
@@ -4850,12 +4880,45 @@
     const cy = y + h / 2;
     ctx.save();
     if (style === 'slam') {
-      const e = easeOutCubic(p);
-      const sc = 1.9 - 0.9 * e;
-      ctx.globalAlpha = Math.min(1, p * 2.5);
+      const impactP = 0.52;
+      let sc = 1;
+      let flashAlpha = 0;
+      if (p < impactP) {
+        // Gravity-accelerated drop straight onto the grid
+        const dropT = easeInQuart(p / impactP);
+        sc = 2.45 - 1.45 * dropT;
+        ctx.globalAlpha = Math.min(1, (p / impactP) * 1.9 + 0.15);
+      } else {
+        // Heavy squash & crisp rebound + expanding impact shockwave ring
+        const impT = (p - impactP) / (1 - impactP);
+        sc = impT < 0.35
+          ? 1 - 0.12 * Math.sin((impT / 0.35) * Math.PI)
+          : 1 + 0.04 * Math.sin(((impT - 0.35) / 0.65) * Math.PI) * (1 - impT);
+        flashAlpha = Math.max(0, 1 - impT * 2.4) * 0.45;
+
+        // Expanding shockwave ring in the pixel's own hue
+        const ringAlpha = Math.pow(1 - impT, 1.8) * 0.78;
+        if (ringAlpha > 0.02) {
+          const expand = easeOutCubic(impT) * Math.max(10, w * 0.44);
+          ctx.save();
+          ctx.globalAlpha = ringAlpha;
+          ctx.strokeStyle = cols[0] || theme.accent;
+          ctx.lineWidth = Math.max(2, (1 - impT) * Math.min(5, w * 0.12));
+          strokeRoundRect(ctx, x - expand, y - expand, w + expand * 2, h + expand * 2, pixelStyle === 'dot' ? (w + expand * 2) / 2 : Math.min(12, w * 0.25 + expand * 0.3));
+          ctx.restore();
+        }
+      }
       ctx.translate(cx, cy);
       ctx.scale(sc, sc);
       ctx.translate(-cx, -cy);
+      drawPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle);
+      if (flashAlpha > 0.01) {
+        ctx.globalAlpha = flashAlpha;
+        ctx.fillStyle = '#ffffff';
+        fillRoundRect(ctx, x, y, w, h, pixelStyle === 'dot' ? w / 2 : (pixelStyle === 'square' ? 2 : Math.min(8, w * 0.24)));
+      }
+      ctx.restore();
+      return;
     } else if (style === 'flip') {
       const sx = Math.max(0.05, Math.abs(Math.cos(p * Math.PI)));
       ctx.translate(cx, cy);
@@ -5052,28 +5115,49 @@
 
         const tilts = [-0.052, 0.042, -0.036, 0.048, -0.044, 0.034, -0.048, 0.04, -0.032, 0.046, -0.038, 0.03];
 
+        // Pass 1: Draw subtle empty slot placeholders underneath so active dropping/flipping cards never get covered by later slots!
+        if (animState) {
+          ctx.fillStyle = theme.empty;
+          for (let i = 0; i < shelfItems.length; i++) {
+            const col = i % cols;
+            const row = Math.floor(i / cols);
+            const sx0 = startX + col * (coverW + gap);
+            const sy0 = startY + row * (tileH + gap);
+            fillRoundRect(ctx, sx0, sy0, coverW, coverH, 16);
+          }
+        }
+
+        // Pass 2: Build painter's-order list — settled cards first, actively animating cards on top (newest highest in Z)
+        const drawList = [];
         for (let i = 0; i < shelfItems.length; i++) {
+          const orderIdx = (animState && tlStyle === 'wave' && animState.waveOrder)
+            ? animState.waveOrder[i]
+            : i;
+          let tileProg = 1;
+          if (animState) {
+            const rawP = animState.revealItemsFloat - orderIdx;
+            if (rawP <= 0) continue;
+            tileProg = Math.min(1, rawP / 1.35);
+          }
+          drawList.push({ i, tileProg });
+        }
+        if (animState) {
+          drawList.sort((a, b) => {
+            const aAct = a.tileProg < 1 ? 1 : 0;
+            const bAct = b.tileProg < 1 ? 1 : 0;
+            if (aAct !== bAct) return aAct - bAct;
+            if (aAct) return b.tileProg - a.tileProg; // higher altitude (smaller tileProg) drawn last = on top
+            return a.i - b.i;
+          });
+        }
+
+        for (let dIdx = 0; dIdx < drawList.length; dIdx++) {
+          const { i, tileProg } = drawList[dIdx];
           const item = shelfItems[i];
           const col = i % cols;
           const row = Math.floor(i / cols);
           const x = startX + col * (coverW + gap);
           const y = startY + row * (tileH + gap);
-
-          // Order index: Chroma Wave uses diagonal (col + row) sweep!
-          const orderIdx = (animState && tlStyle === 'wave' && animState.waveOrder)
-            ? animState.waveOrder[i]
-            : i;
-
-          let tileProg = 1;
-          if (animState) {
-            const rawP = animState.revealItemsFloat - orderIdx;
-            if (rawP <= 0) {
-              ctx.fillStyle = theme.empty;
-              fillRoundRect(ctx, x, y, coverW, coverH, 16);
-              continue;
-            }
-            tileProg = Math.min(1, rawP / 1.35);
-          }
 
           let img = null;
           if (animState && animState.collageImgMap) {
@@ -5092,18 +5176,42 @@
 
           // --- 5 DISTINCT SOCIAL ANIMATION STYLES ---
           let showCardBack = false;
+          let slamFlashAlpha = 0;
+          let slamImpactT = -1;
+          let slamCaptionAlpha = 1;
           if (animState && tileProg < 1) {
             if (tlStyle === 'slam') {
-              const e = easeOutCubic(tileProg);
-              const bounce = tileProg > 0.72 ? Math.sin(((tileProg - 0.72) / 0.28) * Math.PI) * 0.05 : 0;
-              const sc = 1.78 - 0.78 * e - bounce;
-              ctx.globalAlpha = Math.min(1, tileProg * 2.8);
-              ctx.translate(cx, cy);
-              ctx.scale(sc, sc);
-              ctx.translate(-cx, -cy);
-              ctx.shadowColor = 'rgba(0,0,0,0.42)';
-              ctx.shadowBlur = 34 * (1 - e) + 8;
-              ctx.shadowOffsetY = 18 * (1 - e) + 4;
+              const impactP = 0.52;
+              if (tileProg < impactP) {
+                // Heavy gravity-accelerated Z-axis drop with slight tilt & shrinking air-shadow
+                const dropT = easeInQuart(tileProg / impactP);
+                const sc = 2.38 - 1.38 * dropT;
+                const dropRot = ((i % 2 === 0 ? -1 : 1) * 0.075) * (1 - dropT);
+                const liftY = -36 * (1 - dropT);
+                ctx.globalAlpha = Math.min(1, (tileProg / impactP) * 1.9 + 0.14);
+                ctx.translate(cx, cy + liftY);
+                ctx.rotate(dropRot);
+                ctx.scale(sc, sc);
+                ctx.translate(-cx, -cy);
+                ctx.shadowColor = `rgba(0,0,0,${(0.46 * (1 - dropT * 0.35)).toFixed(2)})`;
+                ctx.shadowBlur = 54 * (1 - dropT) + 6;
+                ctx.shadowOffsetY = 42 * (1 - dropT) + 4;
+                slamCaptionAlpha = 0;
+              } else {
+                // Impact! Crisp squash + rebound, specular flash & expanding color shockwave
+                slamImpactT = (tileProg - impactP) / (1 - impactP);
+                const scX = slamImpactT < 0.32
+                  ? 1 + 0.075 * Math.sin((slamImpactT / 0.32) * Math.PI)
+                  : 1 - 0.025 * Math.sin(((slamImpactT - 0.32) / 0.68) * Math.PI) * (1 - slamImpactT);
+                const scY = slamImpactT < 0.32
+                  ? 1 - 0.09 * Math.sin((slamImpactT / 0.32) * Math.PI)
+                  : 1 + 0.03 * Math.sin(((slamImpactT - 0.32) / 0.68) * Math.PI) * (1 - slamImpactT);
+                slamFlashAlpha = Math.max(0, 1 - slamImpactT * 2.5) * 0.42;
+                slamCaptionAlpha = easeOutCubic(Math.min(1, slamImpactT * 2.2));
+                ctx.translate(cx, cy);
+                ctx.scale(scX, scY);
+                ctx.translate(-cx, -cy);
+              }
             } else if (tlStyle === 'flip') {
               const cosVal = Math.cos(tileProg * Math.PI);
               const sx = Math.max(0.04, Math.abs(cosVal));
@@ -5194,6 +5302,27 @@
           ctx.shadowBlur = 0;
           ctx.shadowOffsetY = 0;
 
+          // Slam Impact Visual Punch: brief specular hit flash + expanding Huelet-colored shockwave ring
+          if (slamFlashAlpha > 0.01) {
+            ctx.save();
+            ctx.globalAlpha = slamFlashAlpha;
+            ctx.fillStyle = '#ffffff';
+            fillRoundRect(ctx, x, y, coverW, coverH, 16);
+            ctx.restore();
+          }
+          if (slamImpactT >= 0 && slamImpactT < 0.95) {
+            const ringAlpha = Math.pow(1 - slamImpactT, 1.75) * 0.85;
+            if (ringAlpha > 0.02) {
+              const exp = easeOutCubic(slamImpactT) * 28;
+              ctx.save();
+              ctx.globalAlpha = ringAlpha;
+              ctx.strokeStyle = glowCol;
+              ctx.lineWidth = Math.max(2, (1 - slamImpactT) * 8);
+              strokeRoundRect(ctx, x - exp, y - exp, coverW + exp * 2, coverH + exp * 2, 16 + exp * 0.35);
+              ctx.restore();
+            }
+          }
+
           // Huelet Score badge on cover top-right
           if (hScore || item.opt) {
             const bTxt = hScore ? `${hScore}/5` : item.opt.label.slice(0, 7);
@@ -5209,16 +5338,21 @@
             ctx.textAlign = 'left';
           }
 
-          // Title + Creator/Date caption below cover (clamped cleanly to coverW)
-          ctx.fillStyle = theme.text;
-          ctx.font = `700 20px ${font}`;
-          const fitTitle = wrapCanvasLines(ctx, item.title, coverW - 4, 1)[0] || item.title.slice(0, 18);
-          ctx.fillText(fitTitle, x + 2, y + coverH + 10);
-          ctx.fillStyle = theme.muted;
-          ctx.font = `600 16px ${font}`;
-          const rawSub = item.creator || formatDateSpan(item.firstDateKey, item.latestDateKey);
-          const fitSub = wrapCanvasLines(ctx, rawSub, coverW - 4, 1)[0] || rawSub.slice(0, 20);
-          ctx.fillText(fitSub, x + 2, y + coverH + 34);
+          // Title + Creator/Date caption below cover (clamped cleanly to coverW; fades in on Slam impact)
+          if (slamCaptionAlpha > 0.02) {
+            const prevCapAlpha = ctx.globalAlpha;
+            ctx.globalAlpha = prevCapAlpha * slamCaptionAlpha;
+            ctx.fillStyle = theme.text;
+            ctx.font = `700 20px ${font}`;
+            const fitTitle = wrapCanvasLines(ctx, item.title, coverW - 4, 1)[0] || item.title.slice(0, 18);
+            ctx.fillText(fitTitle, x + 2, y + coverH + 10);
+            ctx.fillStyle = theme.muted;
+            ctx.font = `600 16px ${font}`;
+            const rawSub = item.creator || formatDateSpan(item.firstDateKey, item.latestDateKey);
+            const fitSub = wrapCanvasLines(ctx, rawSub, coverW - 4, 1)[0] || rawSub.slice(0, 20);
+            ctx.fillText(fitSub, x + 2, y + coverH + 34);
+            ctx.globalAlpha = prevCapAlpha;
+          }
           ctx.restore();
         }
         ctx.restore();
@@ -5799,15 +5933,9 @@
           const revealFloat = paintP * (pageItems.length + 1.35);
           const shownOnPage = Math.min(pageItems.length, Math.floor(revealFloat));
 
-          let shakeX = 0, shakeY = 0;
-          if (style === 'slam' && paintP < 1) {
-            const frac = revealFloat - Math.floor(revealFloat);
-            if (frac > 0.68 && frac < 0.92 && shownOnPage > 0) {
-              const mag = (1 - (frac - 0.68) / 0.24) * 4;
-              shakeX = (frameIdx % 2 === 0 ? 1 : -1) * mag;
-              shakeY = (frameIdx % 3 === 0 ? 1 : -1) * mag * 0.7;
-            }
-          }
+          const { shakeX, shakeY } = (style === 'slam' && paintP < 1)
+            ? computeSlamThudShake(revealFloat, pageItems.length, frameIdx)
+            : { shakeX: 0, shakeY: 0 };
 
           await renderPosterCanvas({
             style,
@@ -5893,7 +6021,9 @@
       const holdMs = 380;
       const totalMs = introMs + paintMs + finaleMs + holdMs;
 
+      let gridFrameIdx = 0;
       const completed = await runLoop(totalMs, async (elapsed) => {
+        gridFrameIdx++;
         if (elapsed < introMs) {
           await renderPosterCanvas({
             style,
@@ -5916,6 +6046,9 @@
         const revealedCount = Math.min(orderedKeys.length, Math.floor(revealFloat));
         const latestKey = revealedCount > 0 ? orderedKeys[revealedCount - 1] : orderedKeys[0];
         const latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
+        const { shakeX, shakeY } = (style === 'slam' && scope === 'month' && paintP < 1)
+          ? computeSlamThudShake(revealFloat, orderedKeys.length, gridFrameIdx, 2.2, 5.5)
+          : { shakeX: 0, shakeY: 0 };
 
         await renderPosterCanvas({
           style,
@@ -5925,7 +6058,9 @@
           currentMonthLabel: latestM ? `${latestM} ${year}` : String(year),
           songImg,
           songReveal: scope === 'month' ? finaleP : 1,
-          vibeReveal: scope === 'partner' ? finaleP : 1
+          vibeReveal: scope === 'partner' ? finaleP : 1,
+          shakeX,
+          shakeY
         });
       });
 
@@ -6144,16 +6279,10 @@
             const revealFloat = paintP * (pg.length + 1.35);
             const shownOnPage = Math.min(pg.length, Math.floor(revealFloat));
 
-            // Micro camera-shake right when a Slam cover hits!
-            let shakeX = 0, shakeY = 0;
-            if (style === 'slam' && f < counts.paint) {
-              const frac = revealFloat - Math.floor(revealFloat);
-              if (frac > 0.68 && frac < 0.92 && shownOnPage > 0) {
-                const mag = (1 - (frac - 0.68) / 0.24) * 4;
-                shakeX = (f % 2 === 0 ? 1 : -1) * mag;
-                shakeY = (f % 3 === 0 ? 1 : -1) * mag * 0.7;
-              }
-            }
+            // Heavy camera thud synchronized to exact Slam impact frame!
+            const { shakeX, shakeY } = (style === 'slam' && f < counts.paint)
+              ? computeSlamThudShake(revealFloat, pg.length, f)
+              : { shakeX: 0, shakeY: 0 };
 
             await renderPosterCanvas({
               style,
@@ -6237,6 +6366,9 @@
             const revealedCount = Math.min(orderedKeys.length, Math.floor(revealFloat));
             const latestKey = revealedCount > 0 ? orderedKeys[revealedCount - 1] : orderedKeys[0];
             const latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
+            const { shakeX, shakeY } = (style === 'slam' && scope === 'month' && paintProgress < 1)
+              ? computeSlamThudShake(revealFloat, orderedKeys.length, f, 2.2, 5.5)
+              : { shakeX: 0, shakeY: 0 };
             await renderPosterCanvas({
               style,
               revealKeyOrder,
@@ -6245,7 +6377,9 @@
               currentMonthLabel: latestM ? `${latestM} ${year}` : String(year),
               songImg,
               songReveal: scope === 'month' ? finaleProgress : 1,
-              vibeReveal: scope === 'partner' ? finaleProgress : 1
+              vibeReveal: scope === 'partner' ? finaleProgress : 1,
+              shakeX,
+              shakeY
             });
           }
           btn.textContent = `Recording ${Math.round((f / totalFrames) * 100)}%`;
