@@ -3430,28 +3430,6 @@ html[data-pixel-style="circle"]  .anim-demo-dot { border-radius: 50%; }
   min-width: 0;
 }
 
-.poster-wm-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 9px;
-  border-radius: 10px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  font-size: 0.72rem;
-  font-weight: 650;
-  color: var(--muted);
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  user-select: none;
-}
-
-.poster-wm-chip input {
-  margin: 0;
-  accent-color: var(--accent);
-}
-
 .poster-studio-controls .tl-controls-box {
   padding: 6px 8px;
   margin-bottom: 0;
@@ -4809,20 +4787,7 @@ input[type="color"] {
 /* Shareable Review Card Studio */
 #review-card-modal { z-index: 125; }
 .review-card-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
   margin-bottom: 8px;
-}
-.review-wm-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.76rem;
-  color: var(--muted);
-  cursor: pointer;
 }
 .review-style-pills {
   display: grid;

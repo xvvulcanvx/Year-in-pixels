@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=53" />
+  <link rel="stylesheet" href="./styles.css?v=54" />
 </head>
 <body>
   <div class="app-shell">
@@ -447,13 +447,9 @@
             <div class="poster-custom-grid" id="poster-custom-grid"></div>
           </div>
 
-          <!-- Title + Branding Footer toggle combined onto one compact row -->
+          <!-- Poster Title -->
           <div class="poster-title-row">
             <input type="text" id="poster-title-input" aria-label="Poster title" placeholder="Poster title (e.g. My 2027 on Huelet)" />
-            <label class="poster-wm-chip" title="Show subtle Huelet footer on poster">
-              <input type="checkbox" id="poster-watermark-check" checked />
-              <span>Footer</span>
-            </label>
           </div>
 
           <!-- Animation / Motion Style -->
@@ -500,14 +496,10 @@
         <button class="close-btn" data-close="review-card-modal" aria-label="Close">×</button>
       </div>
       <div class="review-card-controls">
-        <div class="seg-tabs" role="tablist" aria-label="Review card format">
+        <div class="seg-tabs full" role="tablist" aria-label="Review card format">
           <button type="button" class="seg-tab active" id="review-fmt-story" data-fmt="story">Story (9:16)</button>
           <button type="button" class="seg-tab" id="review-fmt-square" data-fmt="square">Square (1:1)</button>
         </div>
-        <label class="review-wm-toggle">
-          <input type="checkbox" id="review-watermark-check" checked />
-          <span>Huelet footer</span>
-        </label>
       </div>
 
       <!-- Review Card Template Style Picker -->
@@ -970,6 +962,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=53"></script>
+  <script src="./app.js?v=54"></script>
 </body>
 </html>

@@ -6235,13 +6235,11 @@
       lx += tw + 12;
     });
 
-    if (state.prefs.posterWatermark !== false) {
-      ctx.fillStyle = theme.muted;
-      ctx.font = `700 ${format === 'story' ? 18 : 15}px ${font}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(`MADE WITH HUELET  ·  ${year}  ·  100% OFFLINE`, W / 2, H - (format === 'story' ? 48 : 30));
-      ctx.textAlign = 'left';
-    }
+    ctx.fillStyle = theme.muted;
+    ctx.font = `700 ${format === 'story' ? 18 : 15}px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`MADE WITH HUELET  ·  ${year}  ·  100% OFFLINE`, W / 2, H - (format === 'story' ? 48 : 30));
+    ctx.textAlign = 'left';
   }
 
   let posterTitleEditedByUser = false;
@@ -6319,7 +6317,6 @@
     clearTimelapsePreview();
     syncPosterScopeUI();
     document.getElementById('poster-title-input').value = defaultPosterTitle(topic);
-    document.getElementById('poster-watermark-check').checked = state.prefs.posterWatermark !== false;
     updatePosterSongStrip();
     openModal('poster-modal');
     renderPosterCanvas();
@@ -6327,13 +6324,6 @@
 
   document.getElementById('poster-btn').onclick = () => openPosterStudio();
   document.getElementById('partner-share-poster-btn').onclick = () => openPosterStudio({ scope: 'partner' });
-
-  document.getElementById('poster-watermark-check').onchange = (e) => {
-    clearTimelapsePreview();
-    state.prefs.posterWatermark = e.target.checked;
-    saveState();
-    renderPosterCanvas();
-  };
 
   document.getElementById('poster-edit-song-btn').onclick = () => {
     const monthIdx = Number(document.getElementById('poster-month-select').value || 0);
@@ -7207,8 +7197,6 @@
 
   function openReviewCardModal(data) {
     activeReviewCardData = data;
-    const wm = document.getElementById('review-watermark-check');
-    if (wm) wm.checked = state.prefs.posterWatermark !== false;
     document.getElementById('review-fmt-story').classList.toggle('active', reviewCardFormat === 'story');
     document.getElementById('review-fmt-square').classList.toggle('active', reviewCardFormat === 'square');
     document.querySelectorAll('#review-style-pills .review-style-pill').forEach(btn => {
@@ -7343,7 +7331,7 @@
     const score = d.score || null;
     const accent = score ? getHueletScoreColor(score) : (d.optColor || theme.accent);
     const isLight = theme.id !== 'obsidian';
-    const showWm = document.getElementById('review-watermark-check').checked;
+    const showWm = true;
     const qInput = document.getElementById('review-card-quote-input');
     const reviewStr = (qInput ? qInput.value : (d.review || '')).replace(/\s+/g, ' ').trim();
     const metaBits = [d.creator, d.releaseDate ? `Released ${d.releaseDate}` : ''].filter(Boolean).join('  ·  ');
@@ -7992,8 +7980,6 @@
     updateReviewQuoteCounter();
     renderReviewCardCanvas();
   });
-
-  document.getElementById('review-watermark-check').onchange = renderReviewCardCanvas;
 
   document.getElementById('review-card-share-btn').onclick = async () => {
     const canvas = document.getElementById('review-card-canvas');
