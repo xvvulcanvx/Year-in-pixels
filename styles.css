@@ -2479,6 +2479,32 @@ textarea:focus, input[type="text"]:focus, input[type="tel"]:focus, input[type="t
   border-color: transparent;
 }
 
+.mcal-day.rated-frame {
+  border: 2.5px solid var(--mcal-hue);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--mcal-hue) 36%, transparent),
+              inset 0 0 0 1px color-mix(in srgb, var(--mcal-hue) 42%, transparent);
+}
+
+.mcal-day.rated-frame:hover {
+  border-color: var(--mcal-hue);
+  box-shadow: 0 3px 14px color-mix(in srgb, var(--mcal-hue) 50%, transparent),
+              inset 0 0 0 1px color-mix(in srgb, var(--mcal-hue) 55%, transparent);
+}
+
+.mcal-day.rated-frame.today {
+  box-shadow: 0 0 0 2px var(--today-ring),
+              0 2px 10px color-mix(in srgb, var(--mcal-hue) 36%, transparent);
+}
+
+.mcal-day.rated-frame .mcal-cover-bg {
+  opacity: 0.84;
+  object-position: center 18%;
+}
+
+.mcal-day.rated-frame::after {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.50) 0%, rgba(0, 0, 0, 0.08) 44%, rgba(0, 0, 0, 0.72) 100%);
+}
+
 .mcal-day-top {
   display: flex;
   align-items: center;

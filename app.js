@@ -2112,9 +2112,18 @@
       }
 
       const coverSrc = covers[idx] || '';
+      const extraCount = Array.isArray(entry.extras) ? entry.extras.length : 0;
+      const rating = validIds.length ? getOptionRating(topic, validIds[0]) : null;
+      const hasRatedFrame = Boolean(coverSrc && rating !== null && validIds.length >= 1);
 
       let fgColor = 'var(--text)';
-      if (validIds.length === 1) {
+      if (hasRatedFrame) {
+        const gradeHex = getOptionColor(topic, optMap[validIds[0]]);
+        tile.classList.add('filled', 'rated-frame');
+        tile.style.setProperty('--mcal-hue', gradeHex);
+        tile.style.background = '#141418';
+        fgColor = '#ffffff';
+      } else if (validIds.length === 1) {
         const bgHex = getOptionColor(topic, optMap[validIds[0]]);
         tile.classList.add('filled');
         tile.style.background = bgHex;
@@ -2138,8 +2147,6 @@
 
       const topRow = document.createElement('div');
       topRow.className = 'mcal-day-top';
-      const extraCount = Array.isArray(entry.extras) ? entry.extras.length : 0;
-      const rating = validIds.length ? getOptionRating(topic, validIds[0]) : null;
       const multiPill = extraCount > 0 ? `<span style="font-size:0.6rem;font-weight:850;padding:1px 4px;border-radius:999px;background:var(--accent);color:var(--accent-text);">×${extraCount + 1}</span>` : '';
       const badges = `${multiPill}${rating && !extraCount ? `<span style="font-size:0.62rem;font-weight:800;">★${rating}</span>` : ''}${hasNote ? noteBadgeHtml : ''}`;
       topRow.innerHTML = `<span class="mcal-num">${d}</span>${badges ? `<span class="mcal-top-badges">${badges}</span>` : ''}`;
