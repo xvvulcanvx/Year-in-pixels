@@ -5017,12 +5017,11 @@
     const sum = document.getElementById('poster-song-summary');
     const btn = document.getElementById('poster-edit-song-btn');
     if (song) {
-      const plat = detectMusicPlatform(song.url);
-      sum.textContent = `♫ ${song.title}${song.artist ? ' — ' + song.artist : ''} (${plat.label})`;
-      btn.textContent = 'Edit Song';
+      sum.textContent = `♫ ${song.title}${song.artist ? ' · ' + song.artist : ''}`;
+      btn.textContent = 'Edit';
     } else {
-      sum.textContent = `♫ No Song of the Month set for ${FULL_MONTHS[monthIdx]}`;
-      btn.textContent = 'Set Song';
+      sum.textContent = `♫ No song for ${MONTHS_ABBR[monthIdx]}`;
+      btn.textContent = 'Set';
     }
   }
 
