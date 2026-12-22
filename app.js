@@ -5044,6 +5044,54 @@
     return { shakeX, shakeY };
   }
 
+  function orderGridKeysForStyle(filledKeys, style, scope, year, monthIdx) {
+    if (style === 'flip') {
+      // Top-to-bottom horizontal row sweep (like a stadium split-flap board!)
+      if (scope === 'month') return filledKeys.slice();
+      return filledKeys.slice().sort((a, b) => {
+        const pa = parseDateKey(a), pb = parseDateKey(b);
+        return (pa.day - pb.day) || (pa.monthIndex - pb.monthIndex);
+      });
+    }
+    if (style === 'scrapbook') {
+      // Deterministic organic shuffle so sticker tiles rain across random spots of the calendar!
+      const hashKey = (dk) => {
+        const p = parseDateKey(dk);
+        let h = ((p.monthIndex + 1) * 73856093) ^ ((p.day + 3) * 19349663) ^ (year * 83492791);
+        h = ((h >>> 16) ^ h) * 0x45d9f3b;
+        return ((h >>> 16) ^ h) >>> 0;
+      };
+      return filledKeys.slice().sort((a, b) => hashKey(a) - hashKey(b));
+    }
+    if (style === 'wave') {
+      // Crisp 45-degree diagonal beam from top-left to bottom-right!
+      if (scope === 'month') {
+        const firstDow = getMonthStartOffset(year, monthIdx);
+        return filledKeys.slice().sort((a, b) => {
+          const da = parseDateKey(a).day, db = parseDateKey(b).day;
+          const sa = firstDow + da - 1, sb = firstDow + db - 1;
+          const diagA = (sa % 7) + Math.floor(sa / 7) * 1.25;
+          const diagB = (sb % 7) + Math.floor(sb / 7) * 1.25;
+          return diagA - diagB || da - db;
+        });
+      }
+      return filledKeys.slice().sort((a, b) => {
+        const pa = parseDateKey(a), pb = parseDateKey(b);
+        return (pa.monthIndex * 2.5 + pa.day) - (pb.monthIndex * 2.5 + pb.day) || (pa.monthIndex - pb.monthIndex);
+      });
+    }
+    return filledKeys.slice();
+  }
+
+  function computeGridCellSpan(count, style, scope) {
+    if (scope === 'month') {
+      const ratio = style === 'wave' ? 0.28 : (style === 'flip' ? 0.26 : (style === 'scrapbook' ? 0.24 : 0.20));
+      return Math.max(2.6, Math.min(9, count * ratio));
+    }
+    const ratio = style === 'wave' ? 0.24 : (style === 'flip' ? 0.22 : (style === 'scrapbook' ? 0.22 : (style === 'slam' ? 0.14 : 0.18)));
+    return Math.max(3.5, Math.min(54, count * ratio));
+  }
+
   function drawStyledPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle, p, style, seed) {
     if (!cols.length || p >= 1) {
       drawPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle);
@@ -5052,6 +5100,7 @@
     drawPosterCell(ctx, x, y, w, h, [], theme, pixelStyle);
     const cx = x + w / 2;
     const cy = y + h / 2;
+    const cellR = pixelStyle === 'circle' ? Math.min(w, h) / 2 : (pixelStyle === 'square' ? 1 : Math.min(w, h) * 0.28);
     ctx.save();
     if (style === 'slam') {
       const impactP = 0.52;
@@ -5060,7 +5109,7 @@
       if (p < impactP) {
         // Gravity-accelerated drop straight onto the grid
         const dropT = easeInQuart(p / impactP);
-        sc = 2.45 - 1.45 * dropT;
+        sc = 2.55 - 1.55 * dropT;
         ctx.globalAlpha = Math.min(1, (p / impactP) * 1.9 + 0.15);
       } else {
         // Heavy squash & crisp rebound + expanding impact shockwave ring
@@ -5068,17 +5117,17 @@
         sc = impT < 0.35
           ? 1 - 0.12 * Math.sin((impT / 0.35) * Math.PI)
           : 1 + 0.04 * Math.sin(((impT - 0.35) / 0.65) * Math.PI) * (1 - impT);
-        flashAlpha = Math.max(0, 1 - impT * 2.4) * 0.45;
+        flashAlpha = Math.max(0, 1 - impT * 2.4) * 0.48;
 
         // Expanding shockwave ring in the pixel's own hue
-        const ringAlpha = Math.pow(1 - impT, 1.8) * 0.78;
+        const ringAlpha = Math.pow(1 - impT, 1.8) * 0.82;
         if (ringAlpha > 0.02) {
-          const expand = easeOutCubic(impT) * Math.max(10, w * 0.44);
+          const expand = easeOutCubic(impT) * Math.max(12, w * 0.48);
           ctx.save();
           ctx.globalAlpha = ringAlpha;
           ctx.strokeStyle = cols[0] || theme.accent;
-          ctx.lineWidth = Math.max(2, (1 - impT) * Math.min(5, w * 0.12));
-          strokeRoundRect(ctx, x - expand, y - expand, w + expand * 2, h + expand * 2, pixelStyle === 'dot' ? (w + expand * 2) / 2 : Math.min(12, w * 0.25 + expand * 0.3));
+          ctx.lineWidth = Math.max(2.2, (1 - impT) * Math.min(5.5, w * 0.13));
+          strokeRoundRect(ctx, x - expand, y - expand, w + expand * 2, h + expand * 2, pixelStyle === 'circle' ? (w + expand * 2) / 2 : Math.min(12, cellR + expand * 0.3));
           ctx.restore();
         }
       }
@@ -5089,44 +5138,92 @@
       if (flashAlpha > 0.01) {
         ctx.globalAlpha = flashAlpha;
         ctx.fillStyle = '#ffffff';
-        fillRoundRect(ctx, x, y, w, h, pixelStyle === 'dot' ? w / 2 : (pixelStyle === 'square' ? 2 : Math.min(8, w * 0.24)));
+        fillRoundRect(ctx, x, y, w, h, cellR);
       }
       ctx.restore();
       return;
     } else if (style === 'flip') {
-      const sx = Math.max(0.05, Math.abs(Math.cos(p * Math.PI)));
+      // Split-flap 3D vertical flip: dark contrasting card-back -> edge sheen -> vivid color!
+      const sy = Math.max(0.06, Math.abs(Math.cos(p * Math.PI)));
+      const sx = 1 + (1 - sy) * 0.14;
       ctx.translate(cx, cy);
-      ctx.scale(sx, 1);
+      ctx.scale(sx, sy);
       ctx.translate(-cx, -cy);
       if (p < 0.5) {
+        drawPosterCell(ctx, x, y, w, h, [theme.text], theme, pixelStyle);
+        ctx.globalAlpha = 0.72;
         drawPosterCell(ctx, x, y, w, h, [theme.surface2], theme, pixelStyle);
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = cols[0] || theme.accent;
+        ctx.lineWidth = 2;
+        strokeRoundRect(ctx, x + 1, y + 1, w - 2, h - 2, cellR);
         ctx.restore();
         return;
       }
-    } else if (style === 'scrapbook') {
-      const e = easeOutCubic(p);
-      const rot = ((seed % 2 === 0 ? -1 : 1) * 0.14) * (1 - e);
-      ctx.globalAlpha = Math.min(1, p * 1.8);
-      ctx.translate(cx, cy - 16 * (1 - e));
-      ctx.rotate(rot);
-      ctx.scale(1.15 - 0.15 * e, 1.15 - 0.15 * e);
-      ctx.translate(-cx, -cy);
-    } else if (style === 'wave') {
-      const halo = Math.sin(p * Math.PI);
-      const sc = 0.85 + 0.15 * easeOutBack(p);
-      ctx.globalAlpha = Math.min(1, p * 1.6);
-      ctx.translate(cx, cy);
-      ctx.scale(sc, sc);
-      ctx.translate(-cx, -cy);
-      if (halo > 0.05) {
-        ctx.shadowColor = cols[0] || theme.accent;
-        ctx.shadowBlur = 22 * halo;
+      drawPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle);
+      // Crisp specular gleam right as the flipped tile catches the light
+      const sheen = Math.max(0, 1 - Math.abs(p - 0.58) / 0.18);
+      if (sheen > 0.02) {
+        ctx.globalAlpha = sheen * 0.5;
+        ctx.fillStyle = '#ffffff';
+        fillRoundRect(ctx, x, y, w, h, cellR);
       }
+      ctx.restore();
+      return;
+    } else if (style === 'scrapbook') {
+      // Hand-tossed sticker rain from high above with bold spin & floating shadow!
+      const e = easeOutCubic(p);
+      const dir = (seed % 2 === 0 ? -1 : 1);
+      const rot = dir * (0.62 * (1 - e));
+      const dropY = -Math.max(46, h * 2.1) * (1 - e);
+      const sc = 1.48 - 0.48 * e;
+      ctx.globalAlpha = Math.min(1, p * 2.2);
+      ctx.translate(cx, cy + dropY);
+      ctx.rotate(rot);
+      ctx.scale(sc, sc);
+      ctx.translate(-cx, -cy);
+      ctx.shadowColor = 'rgba(0,0,0,0.34)';
+      ctx.shadowBlur = 18 * (1 - e) + 4;
+      ctx.shadowOffsetY = 20 * (1 - e) + 2;
+    } else if (style === 'wave') {
+      // 45-degree diagonal ocean crest: lifts upward, swells big, and radiates a neon aura!
+      const crest = Math.sin(p * Math.PI);
+      const liftY = -crest * Math.max(12, h * 0.48);
+      const sc = 0.85 + 0.15 * easeOutCubic(p) + crest * 0.44;
+      ctx.globalAlpha = Math.min(1, p * 2.4);
+      ctx.translate(cx, cy + liftY);
+      ctx.scale(sc, sc);
+      ctx.translate(-cx, -cy);
+      if (crest > 0.04) {
+        ctx.shadowColor = cols[0] || theme.accent;
+        ctx.shadowBlur = 32 * crest;
+      }
+      drawPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle);
+      if (crest > 0.15) {
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = crest * 0.36;
+        ctx.fillStyle = '#ffffff';
+        fillRoundRect(ctx, x, y, w, h, cellR);
+      }
+      ctx.restore();
+      return;
     } else {
-      const sc = 0.3 + 0.7 * easeOutBack(p);
+      // 'pop' — juicy elastic bubble burst from tiny to big overshoot + crisp pop ring
+      const sc = 0.12 + 0.88 * easeOutBack(p);
+      const burst = Math.max(0, Math.sin(Math.min(1, p * 1.4) * Math.PI));
       ctx.translate(cx, cy);
       ctx.scale(sc, sc);
       ctx.translate(-cx, -cy);
+      drawPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle);
+      if (burst > 0.05 && p > 0.25) {
+        const exp = easeOutCubic((p - 0.25) / 0.75) * Math.max(7, w * 0.26);
+        ctx.globalAlpha = (1 - p) * 0.6;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        strokeRoundRect(ctx, x - exp, y - exp, w + exp * 2, h + exp * 2, pixelStyle === 'circle' ? (w + exp * 2) / 2 : cellR + exp * 0.25);
+      }
+      ctx.restore();
+      return;
     }
     drawPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle);
     ctx.restore();
@@ -5600,6 +5697,75 @@
       }
 
       const r = pixelStyle === 'square' ? 0 : Math.min(cellW, cellH) * 0.24;
+      const partnerSpan = (animState && animState.cellSpan) || 3.5;
+      const partnerStyle = (animState && animState.style) || 'pop';
+      const activePartnerCells = [];
+
+      const drawPartnerSplitCell = (x, y, leftCol, rightCol, revealProg, isAnim, seed) => {
+        ctx.save();
+        if (isAnim) {
+          const cx = x + cellW / 2;
+          const cy = y + cellH / 2;
+          if (partnerStyle === 'slam') {
+            const imp = 0.52;
+            const sc = revealProg < imp
+              ? (2.4 - 1.4 * easeInQuart(revealProg / imp))
+              : (1 - 0.1 * Math.sin(Math.min(1, (revealProg - imp) / 0.25) * Math.PI));
+            ctx.translate(cx, cy);
+            ctx.scale(sc, sc);
+            ctx.translate(-cx, -cy);
+          } else if (partnerStyle === 'flip') {
+            const sy = Math.max(0.06, Math.abs(Math.cos(revealProg * Math.PI)));
+            ctx.translate(cx, cy);
+            ctx.scale(1 + (1 - sy) * 0.12, sy);
+            ctx.translate(-cx, -cy);
+            if (revealProg < 0.5) { leftCol = theme.surface2; rightCol = theme.surface2; }
+          } else if (partnerStyle === 'scrapbook') {
+            const e = easeOutCubic(revealProg);
+            ctx.globalAlpha = Math.min(1, revealProg * 2);
+            ctx.translate(cx, cy - 48 * (1 - e));
+            ctx.rotate((seed % 2 === 0 ? -1 : 1) * 0.55 * (1 - e));
+            ctx.scale(1.4 - 0.4 * e, 1.4 - 0.4 * e);
+            ctx.translate(-cx, -cy);
+          } else if (partnerStyle === 'wave') {
+            const crest = Math.sin(revealProg * Math.PI);
+            ctx.translate(cx, cy - crest * 12);
+            ctx.scale(1 + crest * 0.38, 1 + crest * 0.38);
+            ctx.translate(-cx, -cy);
+            ctx.shadowColor = leftCol !== theme.empty ? leftCol : rightCol;
+            ctx.shadowBlur = 24 * crest;
+          } else {
+            const sc = 0.15 + 0.85 * easeOutBack(revealProg);
+            ctx.translate(cx, cy);
+            ctx.scale(sc, sc);
+            ctx.translate(-cx, -cy);
+          }
+        }
+
+        if (pixelStyle === 'circle') {
+          const rad = Math.min(cellW / 4.4, cellH / 2.3);
+          const cy = y + cellH / 2;
+          ctx.fillStyle = leftCol;
+          ctx.beginPath(); ctx.arc(x + cellW * 0.31, cy, rad, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = rightCol;
+          ctx.beginPath(); ctx.arc(x + cellW * 0.69, cy, rad, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.save();
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(x, y, cellW, cellH, r);
+          else ctx.rect(x, y, cellW, cellH);
+          ctx.clip();
+          ctx.fillStyle = leftCol;
+          ctx.fillRect(x, y, cellW / 2, cellH);
+          ctx.fillStyle = rightCol;
+          ctx.fillRect(x + cellW / 2, y, cellW / 2 + 1, cellH);
+          ctx.fillStyle = theme.bg;
+          ctx.fillRect(x + cellW / 2 - 0.75, y, 1.5, cellH);
+          ctx.restore();
+        }
+        ctx.restore();
+      };
+
       for (let d = 1; d <= 31; d++) {
         const y = startY + (d - 1) * (cellH + gapY);
         if (d === 1 || d % 5 === 0 || d === 31) {
@@ -5624,47 +5790,24 @@
             if (ord !== undefined) {
               const delta = animState.revealFloat - ord;
               if (delta <= 0) { isRevealed = false; revealProg = 0; }
-              else revealProg = Math.min(1, delta / 1.8);
+              else revealProg = Math.min(1, delta / partnerSpan);
             }
           }
 
+          const hasData = myCols.length || pOpt;
           const leftCol = (isRevealed && myCols.length) ? myCols[0] : theme.empty;
           const rightCol = (isRevealed && pOpt) ? pOpt.color : theme.empty;
-          const popScale = (isRevealed && revealProg < 1 && (myCols.length || pOpt))
-            ? (0.4 + 0.6 * easeOutBack(revealProg))
-            : 1;
-
-          ctx.save();
-          if (popScale !== 1) {
-            ctx.translate(x + cellW / 2, y + cellH / 2);
-            ctx.scale(popScale, popScale);
-            ctx.translate(-(x + cellW / 2), -(y + cellH / 2));
-          }
-
-          if (pixelStyle === 'circle') {
-            const rad = Math.min(cellW / 4.4, cellH / 2.3);
-            const cy = y + cellH / 2;
-            ctx.fillStyle = leftCol;
-            ctx.beginPath(); ctx.arc(x + cellW * 0.31, cy, rad, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = rightCol;
-            ctx.beginPath(); ctx.arc(x + cellW * 0.69, cy, rad, 0, Math.PI * 2); ctx.fill();
+          if (isRevealed && revealProg < 1 && hasData) {
+            drawPartnerSplitCell(x, y, theme.empty, theme.empty, 1, false, 0);
+            activePartnerCells.push({ x, y, leftCol, rightCol, revealProg, seed: m * 31 + d });
           } else {
-            ctx.save();
-            ctx.beginPath();
-            if (ctx.roundRect) ctx.roundRect(x, y, cellW, cellH, r);
-            else ctx.rect(x, y, cellW, cellH);
-            ctx.clip();
-            ctx.fillStyle = leftCol;
-            ctx.fillRect(x, y, cellW / 2, cellH);
-            ctx.fillStyle = rightCol;
-            ctx.fillRect(x + cellW / 2, y, cellW / 2 + 1, cellH);
-            ctx.fillStyle = theme.bg;
-            ctx.fillRect(x + cellW / 2 - 0.75, y, 1.5, cellH);
-            ctx.restore();
+            drawPartnerSplitCell(x, y, leftCol, rightCol, 1, false, 0);
           }
-          ctx.restore();
         }
       }
+      // Pass 2: Draw actively animating partner cells on top!
+      activePartnerCells.sort((a, b) => b.revealProg - a.revealProg);
+      activePartnerCells.forEach(c => drawPartnerSplitCell(c.x, c.y, c.leftCol, c.rightCol, c.revealProg, true, c.seed));
       ctx.textAlign = 'left';
     } else if (scope === 'year') {
       const innerPadX = 44, innerPadY = 38, dayColW = 42, headerH = 36;
@@ -5682,6 +5825,10 @@
       for (let m = 0; m < 12; m++) {
         ctx.fillText(MONTHS_ABBR[m], startX + m * (cellW + gapX) + cellW / 2, cardTop + innerPadY + 2);
       }
+
+      const yearSpan = (animState && animState.cellSpan) || 3.5;
+      const yearStyle = (animState && animState.style) || 'pop';
+      const activeYearCells = [];
 
       for (let d = 1; d <= 31; d++) {
         const y = startY + (d - 1) * (cellH + gapY);
@@ -5705,15 +5852,26 @@
               const delta = animState.revealFloat - ord;
               if (delta <= 0) {
                 cols = [];
-              } else if (delta < 2.6) {
-                cellProg = delta / 2.6;
+              } else if (delta < yearSpan) {
+                cellProg = delta / yearSpan;
               }
             }
           }
 
-          drawStyledPosterCell(ctx, x, y, cellW, cellH, cols, theme, pixelStyle, cellProg, (animState && animState.style) || 'pop', m * 31 + d);
+          if (cols.length && cellProg < 1) {
+            // Pass 1 placeholder underneath; defer flying/glowing pixel to Pass 2 so it renders cleanly on top!
+            drawPosterCell(ctx, x, y, cellW, cellH, [], theme, pixelStyle);
+            activeYearCells.push({ x, y, cols, cellProg, seed: m * 31 + d });
+          } else {
+            drawPosterCell(ctx, x, y, cellW, cellH, cols, theme, pixelStyle);
+          }
         }
       }
+      // Pass 2: Active animating pixels drawn on top (highest altitude last)
+      activeYearCells.sort((a, b) => b.cellProg - a.cellProg);
+      activeYearCells.forEach(c => {
+        drawStyledPosterCell(ctx, c.x, c.y, cellW, cellH, c.cols, theme, pixelStyle, c.cellProg, yearStyle, c.seed);
+      });
       ctx.textAlign = 'left';
     } else {
       const innerPad = format === 'story' ? 48 : 36;
@@ -5738,6 +5896,19 @@
         ctx.fillText(WEEKDAYS[posterWdOrder[c]], startX + c * (cellSize + gap) + cellSize / 2, cardTop + innerPad);
       }
 
+      const monthSpan = (animState && animState.cellSpan) || 2.6;
+      const monthStyle = (animState && animState.style) || 'pop';
+      const activeMonthCells = [];
+
+      const drawMonthDayNum = (x, y, d, cols) => {
+        ctx.fillStyle = cols.length === 1 ? contrastTextColor(cols[0]) : theme.muted;
+        ctx.globalAlpha = cols.length === 1 ? 0.92 : 0.72;
+        ctx.font = `700 ${Math.round(cellSize * 0.2)}px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(d), x + cellSize / 2, y + (cols.length > 1 ? 6 : cellSize / 2 - cellSize * 0.11));
+        ctx.globalAlpha = 1;
+      };
+
       for (let d = 1; d <= totalDays; d++) {
         const slot = firstDow + d - 1;
         const x = startX + (slot % 7) * (cellSize + gap);
@@ -5753,21 +5924,25 @@
             const delta = animState.revealFloat - ord;
             if (delta <= 0) {
               cols = [];
-            } else if (delta < 2.2) {
-              cellProg = delta / 2.2;
+            } else if (delta < monthSpan) {
+              cellProg = delta / monthSpan;
             }
           }
         }
 
-        drawStyledPosterCell(ctx, x, y, cellSize, cellSize, cols, theme, pixelStyle, cellProg, (animState && animState.style) || 'pop', d);
-
-        ctx.fillStyle = cols.length === 1 ? contrastTextColor(cols[0]) : theme.muted;
-        ctx.globalAlpha = cols.length === 1 ? 0.92 : 0.72;
-        ctx.font = `700 ${Math.round(cellSize * 0.2)}px ${font}`;
-        ctx.textAlign = 'center';
-        ctx.fillText(String(d), x + cellSize / 2, y + (cols.length > 1 ? 6 : cellSize / 2 - cellSize * 0.11));
-        ctx.globalAlpha = 1;
+        if (cols.length && cellProg < 1) {
+          drawPosterCell(ctx, x, y, cellSize, cellSize, [], theme, pixelStyle);
+          activeMonthCells.push({ x, y, d, cols, cellProg });
+        } else {
+          drawPosterCell(ctx, x, y, cellSize, cellSize, cols, theme, pixelStyle);
+          drawMonthDayNum(x, y, d, cols);
+        }
       }
+      activeMonthCells.sort((a, b) => b.cellProg - a.cellProg);
+      activeMonthCells.forEach(c => {
+        drawStyledPosterCell(ctx, c.x, c.y, cellSize, cellSize, c.cols, theme, pixelStyle, c.cellProg, monthStyle, c.d);
+        if (c.cellProg > 0.55 || monthStyle !== 'flip') drawMonthDayNum(c.x, c.y, c.d, c.cols);
+      });
       ctx.textAlign = 'left';
     }
 
@@ -6231,17 +6406,13 @@
         return;
       }
 
-      const orderedKeys = style === 'wave'
-        ? filledKeys.slice().sort((a, b) => {
-            const pa = parseDateKey(a), pb = parseDateKey(b);
-            return (pa.monthIndex * 2.2 + pa.day * 0.7) - (pb.monthIndex * 2.2 + pb.day * 0.7);
-          })
-        : filledKeys;
+      const orderedKeys = orderGridKeysForStyle(filledKeys, style, scope, year, monthIdx);
+      const cellSpan = computeGridCellSpan(orderedKeys.length, style, scope);
       const revealKeyOrder = new Map();
       orderedKeys.forEach((dk, i) => revealKeyOrder.set(dk, i));
 
       const introMs = 150;
-      const paintMs = scope === 'month' ? 1550 : 1950;
+      const paintMs = scope === 'month' ? 1650 : 2250;
       const finaleMs = (scope === 'partner' || (scope === 'month' && getMonthlySong(year, monthIdx))) ? 420 : 120;
       const holdMs = 380;
       const totalMs = introMs + paintMs + finaleMs + holdMs;
@@ -6252,6 +6423,7 @@
         if (elapsed < introMs) {
           await renderPosterCanvas({
             style,
+            cellSpan,
             revealKeyOrder,
             revealFloat: 0,
             revealedCount: 0,
@@ -6266,17 +6438,18 @@
         const pe = elapsed - introMs;
         const paintP = Math.min(1, pe / paintMs);
         const finaleP = pe <= paintMs ? 0 : Math.min(1, (pe - paintMs) / Math.max(1, finaleMs));
-        const maxFloat = orderedKeys.length + 2.4;
+        const maxFloat = orderedKeys.length + cellSpan;
         const revealFloat = paintP * maxFloat;
         const revealedCount = Math.min(orderedKeys.length, Math.floor(revealFloat));
         const latestKey = revealedCount > 0 ? orderedKeys[revealedCount - 1] : orderedKeys[0];
         const latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
         const { shakeX, shakeY } = (style === 'slam' && scope === 'month' && paintP < 1)
-          ? computeSlamThudShake(revealFloat, orderedKeys.length, gridFrameIdx, 2.2, 5.5)
+          ? computeSlamThudShake(revealFloat, orderedKeys.length, gridFrameIdx, cellSpan, 5.5)
           : { shakeX: 0, shakeY: 0 };
 
         await renderPosterCanvas({
           style,
+          cellSpan,
           revealKeyOrder,
           revealFloat,
           revealedCount,
@@ -6558,13 +6731,9 @@
           }
         }
       } else {
-        // Year / Month / Partner Pixel Timelapses (with Chroma Wave diagonal ordering when style === 'wave')
-        const orderedKeys = style === 'wave'
-          ? filledKeys.slice().sort((a, b) => {
-              const pa = parseDateKey(a), pb = parseDateKey(b);
-              return (pa.monthIndex * 2.2 + pa.day * 0.7) - (pb.monthIndex * 2.2 + pb.day * 0.7);
-            })
-          : filledKeys;
+        // Year / Month / Partner Pixel Timelapses (distinct choreography per style!)
+        const orderedKeys = orderGridKeysForStyle(filledKeys, style, scope, year, monthIdx);
+        const cellSpan = computeGridCellSpan(orderedKeys.length, style, scope);
         const revealKeyOrder = new Map();
         orderedKeys.forEach((dk, i) => revealKeyOrder.set(dk, i));
 
@@ -6579,6 +6748,7 @@
           if (f < introFrames) {
             await renderPosterCanvas({
               style,
+              cellSpan,
               revealKeyOrder,
               revealFloat: 0,
               revealedCount: 0,
@@ -6592,16 +6762,17 @@
             const pf = f - introFrames;
             const paintProgress = Math.min(1, pf / paintFrames);
             const finaleProgress = pf <= paintFrames ? 0 : Math.min(1, (pf - paintFrames) / Math.max(1, finaleFrames));
-            const maxFloat = orderedKeys.length + 2.4;
+            const maxFloat = orderedKeys.length + cellSpan;
             const revealFloat = paintProgress * maxFloat;
             const revealedCount = Math.min(orderedKeys.length, Math.floor(revealFloat));
             const latestKey = revealedCount > 0 ? orderedKeys[revealedCount - 1] : orderedKeys[0];
             const latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
             const { shakeX, shakeY } = (style === 'slam' && scope === 'month' && paintProgress < 1)
-              ? computeSlamThudShake(revealFloat, orderedKeys.length, f, 2.2, 5.5)
+              ? computeSlamThudShake(revealFloat, orderedKeys.length, f, cellSpan, 5.5)
               : { shakeX: 0, shakeY: 0 };
             await renderPosterCanvas({
               style,
+              cellSpan,
               revealKeyOrder,
               revealFloat,
               revealedCount,
