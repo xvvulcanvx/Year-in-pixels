@@ -866,6 +866,16 @@
     if (!s.backlog || typeof s.backlog !== 'object') s.backlog = {};
     (s.topics || []).forEach(t => {
       if (!t.mediaType) t.mediaType = 'none';
+      // Sync 5-scale media topics to Huelet's 1-5 sentiment ramp (1 Red -> 5 Green) so legacy saved topics never mismatch!
+      if (t.mediaType !== 'none' && !t.multi && Array.isArray(t.options) && t.options.length === 5) {
+        t.options.forEach((opt, idx) => {
+          const m = String(opt.label || '').match(/(\d)\s*\/\s*5/);
+          const score = m ? Number(m[1]) : (5 - idx);
+          if (score >= 1 && score <= 5 && HUELET_SCORE_COLORS[score]) {
+            opt.color = HUELET_SCORE_COLORS[score];
+          }
+        });
+      }
     });
     return s;
   }
@@ -958,6 +968,13 @@
 
   function getOptionColor(topic, opt) {
     if (!opt) return '#e5b368';
+    // Enforce unified Huelet 1-5 sentiment scale across all 5-level media topics (Main Grid, Legend, Breakdown, Shelf, Posters, Reviews)
+    if (topic && isMediaTopic(topic) && !topic.multi && Array.isArray(topic.options) && topic.options.length === 5) {
+      const rating = getOptionRating(topic, opt.id);
+      if (rating !== null && rating >= 1 && rating <= 5) {
+        return getHueletScoreColor(rating);
+      }
+    }
     if (!state.prefs.colorblind) return opt.color;
     const idx = topic && Array.isArray(topic.options) ? topic.options.findIndex(o => o.id === opt.id) : -1;
     return COLORBLIND_PALETTE[(idx >= 0 ? idx : 0) % COLORBLIND_PALETTE.length];
@@ -1540,7 +1557,7 @@
     const payload = {
       v: 1, n: (displayName || 'Partner').trim().slice(0, 24),
       y: year, t: topic.name.slice(0, 28), m: !!topic.multi,
-      o: topic.options.map(o => [o.label.slice(0, 28), o.color]), d
+      o: topic.options.map(o => [o.label.slice(0, 28), getOptionColor(topic, o)]), d
     };
     const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
     if (typeof CompressionStream !== 'undefined') {
