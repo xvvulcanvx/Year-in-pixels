@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=38" />
+  <link rel="stylesheet" href="./styles.css?v=39" />
 </head>
 <body>
   <div class="app-shell">
@@ -103,6 +103,7 @@
           </div>
 
           <div id="insights-overview-pane">
+            <div class="goal-card-wrap" id="goal-progress-wrap" style="display:none;"></div>
             <div class="kpi-grid" id="kpi-grid"></div>
             <div class="breakdown-list" id="breakdown-list"></div>
             <div class="monthly-section">
@@ -186,6 +187,45 @@
 
         <!-- Visual Poster / Cover Wall Shelf (for Movies, Books, Games, Music) -->
         <div class="media-shelf" id="media-shelf">
+          <!-- Logged vs Backlog / Want to Read / Watchlist switcher -->
+          <div class="shelf-mode-bar" id="shelf-mode-bar">
+            <div class="seg-tabs" role="tablist" aria-label="Shelf mode">
+              <button type="button" class="seg-tab active" id="shelf-tab-logged" role="tab" aria-selected="true">Logged</button>
+              <button type="button" class="seg-tab" id="shelf-tab-backlog" role="tab" aria-selected="false">Backlog</button>
+            </div>
+            <button type="button" class="mini-action-btn" id="backlog-add-toggle">+ Add</button>
+          </div>
+
+          <!-- Inline Add to Backlog / Watchlist Drawer -->
+          <div class="backlog-add-drawer" id="backlog-add-drawer" style="display:none;">
+            <div class="highlight-input-row" style="margin-bottom:7px;">
+              <input type="text" id="backlog-title-input" placeholder="Search title to add..." />
+              <button type="button" class="find-cover-btn" id="backlog-search-btn">
+                <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <span>Search</span>
+              </button>
+            </div>
+            <div class="cover-picker-tray" id="backlog-cover-tray">
+              <div class="cover-picker-head">
+                <span id="backlog-cover-status">Searching...</span>
+                <button type="button" class="text-link" id="backlog-cover-close">Hide</button>
+              </div>
+              <div class="cover-results-row" id="backlog-cover-results"></div>
+            </div>
+            <div class="backlog-meta-inputs">
+              <input type="text" id="backlog-creator-input" placeholder="Author / Artist / Studio (optional)" />
+              <input type="text" id="backlog-release-input" placeholder="Release date / year" />
+            </div>
+            <input type="text" id="backlog-note-input" placeholder="Quick note (e.g. Recommended by Jesenia)" style="margin-bottom:8px;" />
+            <div class="backlog-drawer-actions">
+              <span class="backlog-cover-badge" id="backlog-cover-badge" style="display:none;">✓ Cover attached</span>
+              <div style="display:flex;gap:6px;margin-left:auto;">
+                <button type="button" class="btn btn-secondary" id="backlog-cancel-btn" style="padding:6px 12px;font-size:0.76rem;">Cancel</button>
+                <button type="button" class="btn btn-primary" id="backlog-save-btn" style="padding:6px 14px;font-size:0.76rem;">Add to List</button>
+              </div>
+            </div>
+          </div>
+
           <!-- Currently Reading / Playing 1-Tap Repeat Pin -->
           <div class="continue-pin" id="continue-pin">
             <div class="continue-pin-left">
@@ -197,7 +237,7 @@
             </div>
             <button type="button" class="continue-pin-btn" id="continue-pin-btn">+ Log Today</button>
           </div>
-          <div class="shelf-toolbar">
+          <div class="shelf-toolbar" id="shelf-toolbar">
             <div class="shelf-filters" id="shelf-filters"></div>
             <div class="shelf-controls-right">
               <input type="text" class="shelf-search-input" id="shelf-search" placeholder="Filter..." aria-label="Filter shelf titles" />
@@ -211,6 +251,7 @@
           </div>
           <div class="shelf-scroll" id="shelf-scroll">
             <div class="shelf-grid" id="shelf-grid"></div>
+            <div class="backlog-list" id="backlog-list" style="display:none;"></div>
           </div>
         </div>
       </section>
@@ -240,10 +281,33 @@
         </button>
       </div>
 
-      <!-- Optional Author / Artist / Year refinement field for media topics -->
+      <!-- Optional Author / Artist / Studio refinement field -->
       <div id="day-creator-wrap" style="display:none; margin-bottom:10px;">
         <label class="field-label" for="day-creator" id="day-creator-label">Artist (optional)</label>
         <input type="text" id="day-creator" placeholder="e.g. M83, Frank Ocean..." />
+      </div>
+
+      <!-- Optional Release Date & User Grade (Media Topics Only) -->
+      <div class="day-media-meta-wrap" id="day-media-meta-wrap" style="display:none;">
+        <div class="day-media-meta-grid">
+          <div>
+            <label class="field-label" for="day-release-date">Release Date</label>
+            <input type="text" id="day-release-date" placeholder="e.g. May 17, 2024" />
+          </div>
+          <div>
+            <label class="field-label" for="day-grade">Your Grade</label>
+            <input type="text" id="day-grade" placeholder="e.g. A+, 9.5/10" maxlength="14" />
+          </div>
+        </div>
+        <div class="grade-quick-chips" id="grade-quick-chips" aria-label="Quick grade presets">
+          <button type="button" class="grade-chip" data-grade="S">S</button>
+          <button type="button" class="grade-chip" data-grade="A+">A+</button>
+          <button type="button" class="grade-chip" data-grade="A">A</button>
+          <button type="button" class="grade-chip" data-grade="B+">B+</button>
+          <button type="button" class="grade-chip" data-grade="B">B</button>
+          <button type="button" class="grade-chip" data-grade="C">C</button>
+          <button type="button" class="grade-chip" data-grade="D">D</button>
+        </div>
       </div>
 
       <!-- Inline Cover Art Picker Tray -->
@@ -281,6 +345,7 @@
 
       <div class="btn-row">
         <button class="btn btn-danger" id="clear-day-btn">Clear Day</button>
+        <button class="btn btn-secondary" id="day-share-review-btn" style="display:none;">Share Review</button>
         <button class="btn btn-primary" id="save-day-btn">Done</button>
       </div>
     </div>
@@ -374,6 +439,32 @@
         <button class="btn btn-secondary" id="poster-video-back-btn">← Back</button>
         <button class="btn btn-secondary" id="poster-video-download-btn">Save Video</button>
         <button class="btn btn-primary" id="poster-video-share-btn">Share Video</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shareable Review Card Studio Modal (Media Reviews) -->
+  <div class="modal-backdrop" id="review-card-modal">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="review-card-modal-title">
+      <div class="modal-header">
+        <h2 id="review-card-modal-title">Shareable Review Card</h2>
+        <button class="close-btn" data-close="review-card-modal" aria-label="Close">×</button>
+      </div>
+      <div class="review-card-controls">
+        <div class="seg-tabs" role="tablist" aria-label="Review card format">
+          <button type="button" class="seg-tab active" id="review-fmt-story" data-fmt="story">Story (9:16)</button>
+          <button type="button" class="seg-tab" id="review-fmt-square" data-fmt="square">Square (1:1)</button>
+        </div>
+        <label class="review-wm-toggle">
+          <input type="checkbox" id="review-watermark-check" checked />
+          <span>Huelet footer</span>
+        </label>
+      </div>
+      <div class="poster-preview-stage">
+        <canvas id="review-card-canvas"></canvas>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="review-card-share-btn" style="flex:1;">Share / Save Review Card</button>
       </div>
     </div>
   </div>
@@ -787,6 +878,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=38"></script>
+  <script src="./app.js?v=39"></script>
 </body>
 </html>
