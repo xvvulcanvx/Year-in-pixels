@@ -5045,6 +5045,28 @@
   }
 
   function orderGridKeysForStyle(filledKeys, style, scope, year, monthIdx) {
+    if (style === 'pop') {
+      // Radial Fireworks Burst blooming outward in circular rings from the exact center!
+      if (scope === 'month') {
+        const firstDow = getMonthStartOffset(year, monthIdx);
+        const totalDays = new Date(year, monthIdx + 1, 0).getDate();
+        const totalRows = Math.ceil((firstDow + totalDays) / 7);
+        const cRow = (totalRows - 1) / 2;
+        return filledKeys.slice().sort((a, b) => {
+          const da = parseDateKey(a).day, db = parseDateKey(b).day;
+          const sa = firstDow + da - 1, sb = firstDow + db - 1;
+          const distA = Math.hypot((sa % 7) - 3, Math.floor(sa / 7) - cRow);
+          const distB = Math.hypot((sb % 7) - 3, Math.floor(sb / 7) - cRow);
+          return distA - distB || da - db;
+        });
+      }
+      return filledKeys.slice().sort((a, b) => {
+        const pa = parseDateKey(a), pb = parseDateKey(b);
+        const distA = Math.hypot((pa.monthIndex - 5.5) * 1.45, (pa.day - 15.5) * 0.58);
+        const distB = Math.hypot((pb.monthIndex - 5.5) * 1.45, (pb.day - 15.5) * 0.58);
+        return distA - distB || a.localeCompare(b);
+      });
+    }
     if (style === 'flip') {
       // Top-to-bottom horizontal row sweep (like a stadium split-flap board!)
       if (scope === 'month') return filledKeys.slice();
@@ -5083,12 +5105,59 @@
     return filledKeys.slice();
   }
 
+  function buildGridSlamTiers(topic, year, filledKeys, scope, partnerForPoster) {
+    // Storytelling tier order: lowest/bottom option -> highest/top option (grand finale!)
+    const reversedOpts = topic.options.slice().reverse();
+    const optIndexById = new Map(reversedOpts.map((o, idx) => [o.id, idx]));
+    const yearData = (state.entries[topic.id] || {})[year] || {};
+    const buckets = reversedOpts.map(o => ({ opt: o, keys: [] }));
+    const fallbackBucket = [];
+
+    filledKeys.forEach(dk => {
+      const e = yearData[dk];
+      const cols = (e && e.colors) || [];
+      let bIdx = -1;
+      for (let i = 0; i < cols.length; i++) {
+        if (optIndexById.has(cols[i])) { bIdx = optIndexById.get(cols[i]); break; }
+      }
+      if (bIdx < 0 && scope === 'partner' && partnerForPoster && partnerForPoster.days && partnerForPoster.days[dk]) {
+        const pIdx = partnerForPoster.days[dk][0];
+        if (typeof pIdx === 'number' && pIdx >= 0 && pIdx < reversedOpts.length) {
+          bIdx = Math.max(0, Math.min(reversedOpts.length - 1, reversedOpts.length - 1 - pIdx));
+        }
+      }
+      if (bIdx >= 0) buckets[bIdx].keys.push(dk);
+      else fallbackBucket.push(dk);
+    });
+
+    const activeTiers = buckets.filter(b => b.keys.length > 0);
+    if (fallbackBucket.length) {
+      activeTiers.unshift({ opt: { id: '_other', label: topic.name }, keys: fallbackBucket });
+    }
+
+    const revealKeyOrder = new Map();
+    const tierMeta = [];
+    let cumulative = 0;
+    activeTiers.forEach((t, tIdx) => {
+      cumulative += t.keys.length;
+      t.keys.forEach(dk => revealKeyOrder.set(dk, tIdx));
+      tierMeta.push({
+        optId: t.opt.id,
+        label: t.opt.label,
+        count: t.keys.length,
+        cumulative
+      });
+    });
+
+    return { revealKeyOrder, tierMeta, tierCount: activeTiers.length };
+  }
+
   function computeGridCellSpan(count, style, scope) {
     if (scope === 'month') {
-      const ratio = style === 'wave' ? 0.28 : (style === 'flip' ? 0.26 : (style === 'scrapbook' ? 0.24 : 0.20));
+      const ratio = style === 'wave' ? 0.28 : (style === 'flip' ? 0.26 : (style === 'scrapbook' ? 0.24 : 0.22));
       return Math.max(2.6, Math.min(9, count * ratio));
     }
-    const ratio = style === 'wave' ? 0.24 : (style === 'flip' ? 0.22 : (style === 'scrapbook' ? 0.22 : (style === 'slam' ? 0.14 : 0.18)));
+    const ratio = style === 'wave' ? 0.24 : (style === 'flip' ? 0.22 : (style === 'scrapbook' ? 0.22 : (style === 'pop' ? 0.22 : 0.18)));
     return Math.max(3.5, Math.min(54, count * ratio));
   }
 
@@ -5208,19 +5277,19 @@
       ctx.restore();
       return;
     } else {
-      // 'pop' — juicy elastic bubble burst from tiny to big overshoot + crisp pop ring
-      const sc = 0.12 + 0.88 * easeOutBack(p);
-      const burst = Math.max(0, Math.sin(Math.min(1, p * 1.4) * Math.PI));
+      // 'pop' — celebratory radial fireworks bubble burst from tiny to big overshoot + colored sparkle ring!
+      const sc = 0.08 + 0.92 * easeOutBack(p);
+      const burst = Math.max(0, Math.sin(Math.min(1, p * 1.35) * Math.PI));
       ctx.translate(cx, cy);
       ctx.scale(sc, sc);
       ctx.translate(-cx, -cy);
       drawPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle);
-      if (burst > 0.05 && p > 0.25) {
-        const exp = easeOutCubic((p - 0.25) / 0.75) * Math.max(7, w * 0.26);
-        ctx.globalAlpha = (1 - p) * 0.6;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        strokeRoundRect(ctx, x - exp, y - exp, w + exp * 2, h + exp * 2, pixelStyle === 'circle' ? (w + exp * 2) / 2 : cellR + exp * 0.25);
+      if (burst > 0.05 && p > 0.22) {
+        const exp = easeOutCubic((p - 0.22) / 0.78) * Math.max(10, w * 0.36);
+        ctx.globalAlpha = (1 - p) * 0.78;
+        ctx.strokeStyle = cols[0] || '#ffffff';
+        ctx.lineWidth = Math.max(2, (1 - p) * 3.5);
+        strokeRoundRect(ctx, x - exp, y - exp, w + exp * 2, h + exp * 2, pixelStyle === 'circle' ? (w + exp * 2) / 2 : cellR + exp * 0.35);
       }
       ctx.restore();
       return;
@@ -5320,9 +5389,15 @@
         return `${allShelf.length} ${allShelf.length === 1 ? mMeta.nounSingle : mMeta.nounPlural}${avg ? `  ·  ${avg}/5 Avg` : ''}${extraNote}`;
       }
       if (scope === 'year') {
+        if (animState && animState.slamTierLabel) {
+          return `${animState.slamTierLabel}  ·  ${pluralDays(animState.revealedCount || 0)} logged`;
+        }
         const logged = animState ? (animState.revealedCount || 0) : stats.totalLoggedDays;
         const pct = Math.round((logged / stats.totalPossibleDays) * 100);
         return `${pluralDays(logged)} logged  ·  ${stats.bestStreak}d best streak  ·  ${pct}% of ${year}`;
+      }
+      if (animState && animState.slamTierLabel) {
+        return `${animState.slamTierLabel}  ·  ${FULL_MONTHS[monthIdx]} ${year}`;
       }
       const mLogged = animState ? (animState.revealedCount || 0) : stats.monthlyCounts[monthIdx];
       return `${topic.name}  ·  ${pluralDays(mLogged)} logged in ${FULL_MONTHS[monthIdx]}`;
@@ -6043,17 +6118,31 @@
 
     let lx = pad;
     let ly = nextY;
+    const slamActiveOpt = animState && animState.activeSlamOptId;
+    const slamShownOpts = animState && animState.slamRevealedOptIds;
     ctx.font = `600 ${format === 'story' ? 22 : 18}px ${font}`;
     topic.options.forEach(opt => {
       const txt = `${opt.label} (${legendCounts[opt.id] || 0})`;
       const tw = ctx.measureText(txt).width + 40;
       if (lx + tw > W - pad) { lx = pad; ly += format === 'story' ? 36 : 28; }
-      ctx.fillStyle = getOptionColor(topic, opt);
+      const isSlamActive = Boolean(slamActiveOpt && slamActiveOpt === opt.id);
+      const isSlamPending = Boolean(slamShownOpts && !slamShownOpts.has(opt.id));
+      ctx.save();
+      if (isSlamPending) ctx.globalAlpha = 0.34;
+      const optCol = getOptionColor(topic, opt);
+      ctx.fillStyle = optCol;
+      if (isSlamActive) {
+        ctx.shadowColor = optCol;
+        ctx.shadowBlur = 16;
+      }
       ctx.beginPath();
-      ctx.arc(lx + 8, ly + 10, 8, 0, Math.PI * 2);
+      ctx.arc(lx + 8, ly + 10, isSlamActive ? 10.5 : 8, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = theme.text;
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = isSlamActive ? optCol : theme.text;
+      if (isSlamActive) ctx.font = `800 ${format === 'story' ? 22 : 18}px ${font}`;
       ctx.fillText(txt, lx + 24, ly);
+      ctx.restore();
       lx += tw + 12;
     });
 
@@ -6406,15 +6495,22 @@
         return;
       }
 
-      const orderedKeys = orderGridKeysForStyle(filledKeys, style, scope, year, monthIdx);
-      const cellSpan = computeGridCellSpan(orderedKeys.length, style, scope);
-      const revealKeyOrder = new Map();
-      orderedKeys.forEach((dk, i) => revealKeyOrder.set(dk, i));
+      const isTierSlam = style === 'slam';
+      const partnerForTiers = scope === 'partner'
+        ? (getActivePartner() || state.partners.find(p => p.year === year) || state.partners[0] || null)
+        : null;
+      const slamTiers = isTierSlam ? buildGridSlamTiers(topic, year, filledKeys, scope, partnerForTiers) : null;
+      const orderedKeys = isTierSlam ? filledKeys : orderGridKeysForStyle(filledKeys, style, scope, year, monthIdx);
+      const cellSpan = isTierSlam ? 1.0 : computeGridCellSpan(orderedKeys.length, style, scope);
+      const revealKeyOrder = isTierSlam ? slamTiers.revealKeyOrder : new Map();
+      if (!isTierSlam) orderedKeys.forEach((dk, i) => revealKeyOrder.set(dk, i));
 
       const introMs = 150;
-      const paintMs = scope === 'month' ? 1650 : 2250;
+      const paintMs = isTierSlam
+        ? Math.max(1550, Math.min(3100, slamTiers.tierCount * 540))
+        : (scope === 'month' ? 1650 : 2250);
       const finaleMs = (scope === 'partner' || (scope === 'month' && getMonthlySong(year, monthIdx))) ? 420 : 120;
-      const holdMs = 380;
+      const holdMs = 420;
       const totalMs = introMs + paintMs + finaleMs + holdMs;
 
       let gridFrameIdx = 0;
@@ -6431,6 +6527,7 @@
             songImg,
             songReveal: 0,
             vibeReveal: 0,
+            slamRevealedOptIds: isTierSlam ? new Set() : null,
             introAlpha: easeOutCubic(Math.max(0.08, elapsed / introMs))
           });
           return;
@@ -6438,14 +6535,39 @@
         const pe = elapsed - introMs;
         const paintP = Math.min(1, pe / paintMs);
         const finaleP = pe <= paintMs ? 0 : Math.min(1, (pe - paintMs) / Math.max(1, finaleMs));
-        const maxFloat = orderedKeys.length + cellSpan;
+        const maxFloat = isTierSlam ? slamTiers.tierCount : (orderedKeys.length + cellSpan);
         const revealFloat = paintP * maxFloat;
-        const revealedCount = Math.min(orderedKeys.length, Math.floor(revealFloat));
-        const latestKey = revealedCount > 0 ? orderedKeys[revealedCount - 1] : orderedKeys[0];
-        const latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
-        const { shakeX, shakeY } = (style === 'slam' && scope === 'month' && paintP < 1)
-          ? computeSlamThudShake(revealFloat, orderedKeys.length, gridFrameIdx, cellSpan, 5.5)
-          : { shakeX: 0, shakeY: 0 };
+
+        let revealedCount = 0;
+        let latestM = '';
+        let slamTierLabel = '';
+        let activeSlamOptId = null;
+        let slamRevealedOptIds = null;
+        let shakeX = 0, shakeY = 0;
+
+        if (isTierSlam) {
+          const curTierIdx = Math.min(slamTiers.tierCount - 1, Math.floor(revealFloat));
+          const curTier = slamTiers.tierMeta[curTierIdx];
+          slamRevealedOptIds = new Set();
+          for (let ti = 0; ti <= curTierIdx; ti++) {
+            const tm = slamTiers.tierMeta[ti];
+            if (revealFloat > ti) slamRevealedOptIds.add(tm.optId);
+            if (revealFloat >= ti + 0.52) revealedCount = tm.cumulative;
+          }
+          if (paintP < 1 && curTier) {
+            activeSlamOptId = curTier.optId;
+            slamTierLabel = `${curTier.label} (${curTier.count})`;
+            const sh = computeSlamThudShake(revealFloat, slamTiers.tierCount, gridFrameIdx, 1.0, 11);
+            shakeX = sh.shakeX;
+            shakeY = sh.shakeY;
+          } else {
+            revealedCount = filledKeys.length;
+          }
+        } else {
+          revealedCount = Math.min(orderedKeys.length, Math.floor(revealFloat));
+          const latestKey = revealedCount > 0 ? orderedKeys[revealedCount - 1] : orderedKeys[0];
+          latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
+        }
 
         await renderPosterCanvas({
           style,
@@ -6453,7 +6575,10 @@
           revealKeyOrder,
           revealFloat,
           revealedCount,
-          currentMonthLabel: latestM ? `${latestM} ${year}` : String(year),
+          currentMonthLabel: latestM ? `${latestM} ${year}` : (slamTierLabel || String(year)),
+          slamTierLabel,
+          activeSlamOptId,
+          slamRevealedOptIds,
           songImg,
           songReveal: scope === 'month' ? finaleP : 1,
           vibeReveal: scope === 'partner' ? finaleP : 1,
@@ -6732,14 +6857,21 @@
         }
       } else {
         // Year / Month / Partner Pixel Timelapses (distinct choreography per style!)
-        const orderedKeys = orderGridKeysForStyle(filledKeys, style, scope, year, monthIdx);
-        const cellSpan = computeGridCellSpan(orderedKeys.length, style, scope);
-        const revealKeyOrder = new Map();
-        orderedKeys.forEach((dk, i) => revealKeyOrder.set(dk, i));
+        const isTierSlam = style === 'slam';
+        const partnerForTiers = scope === 'partner'
+          ? (getActivePartner() || state.partners.find(p => p.year === year) || state.partners[0] || null)
+          : null;
+        const slamTiers = isTierSlam ? buildGridSlamTiers(topic, year, filledKeys, scope, partnerForTiers) : null;
+        const orderedKeys = isTierSlam ? filledKeys : orderGridKeysForStyle(filledKeys, style, scope, year, monthIdx);
+        const cellSpan = isTierSlam ? 1.0 : computeGridCellSpan(orderedKeys.length, style, scope);
+        const revealKeyOrder = isTierSlam ? slamTiers.revealKeyOrder : new Map();
+        if (!isTierSlam) orderedKeys.forEach((dk, i) => revealKeyOrder.set(dk, i));
 
-        const basePaint = scope === 'month'
-          ? Math.max(66, Math.min(110, filledKeys.length * 4.2))
-          : Math.max(96, Math.min(138, Math.round(filledKeys.length * 0.55) + 64));
+        const basePaint = isTierSlam
+          ? Math.max(66, slamTiers.tierCount * 22)
+          : (scope === 'month'
+            ? Math.max(66, Math.min(110, filledKeys.length * 4.2))
+            : Math.max(96, Math.min(138, Math.round(filledKeys.length * 0.55) + 64)));
         const paintFrames = Math.round(basePaint * speedMult);
         const finaleFrames = Math.round(((scope === 'partner' || (scope === 'month' && getMonthlySong(year, monthIdx))) ? 30 : 10) * speedMult);
         const totalFrames = introFrames + paintFrames + finaleFrames + holdFrames;
@@ -6753,6 +6885,7 @@
               revealFloat: 0,
               revealedCount: 0,
               currentMonthLabel: String(year),
+              slamRevealedOptIds: isTierSlam ? new Set() : null,
               songImg,
               songReveal: 0,
               vibeReveal: 0,
@@ -6762,21 +6895,50 @@
             const pf = f - introFrames;
             const paintProgress = Math.min(1, pf / paintFrames);
             const finaleProgress = pf <= paintFrames ? 0 : Math.min(1, (pf - paintFrames) / Math.max(1, finaleFrames));
-            const maxFloat = orderedKeys.length + cellSpan;
+            const maxFloat = isTierSlam ? slamTiers.tierCount : (orderedKeys.length + cellSpan);
             const revealFloat = paintProgress * maxFloat;
-            const revealedCount = Math.min(orderedKeys.length, Math.floor(revealFloat));
-            const latestKey = revealedCount > 0 ? orderedKeys[revealedCount - 1] : orderedKeys[0];
-            const latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
-            const { shakeX, shakeY } = (style === 'slam' && scope === 'month' && paintProgress < 1)
-              ? computeSlamThudShake(revealFloat, orderedKeys.length, f, cellSpan, 5.5)
-              : { shakeX: 0, shakeY: 0 };
+
+            let revealedCount = 0;
+            let latestM = '';
+            let slamTierLabel = '';
+            let activeSlamOptId = null;
+            let slamRevealedOptIds = null;
+            let shakeX = 0, shakeY = 0;
+
+            if (isTierSlam) {
+              const curTierIdx = Math.min(slamTiers.tierCount - 1, Math.floor(revealFloat));
+              const curTier = slamTiers.tierMeta[curTierIdx];
+              slamRevealedOptIds = new Set();
+              for (let ti = 0; ti <= curTierIdx; ti++) {
+                const tm = slamTiers.tierMeta[ti];
+                if (revealFloat > ti) slamRevealedOptIds.add(tm.optId);
+                if (revealFloat >= ti + 0.52) revealedCount = tm.cumulative;
+              }
+              if (paintProgress < 1 && curTier) {
+                activeSlamOptId = curTier.optId;
+                slamTierLabel = `${curTier.label} (${curTier.count})`;
+                const sh = computeSlamThudShake(revealFloat, slamTiers.tierCount, f, 1.0, 11);
+                shakeX = sh.shakeX;
+                shakeY = sh.shakeY;
+              } else {
+                revealedCount = filledKeys.length;
+              }
+            } else {
+              revealedCount = Math.min(orderedKeys.length, Math.floor(revealFloat));
+              const latestKey = revealedCount > 0 ? orderedKeys[revealedCount - 1] : orderedKeys[0];
+              latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
+            }
+
             await renderPosterCanvas({
               style,
               cellSpan,
               revealKeyOrder,
               revealFloat,
               revealedCount,
-              currentMonthLabel: latestM ? `${latestM} ${year}` : String(year),
+              currentMonthLabel: latestM ? `${latestM} ${year}` : (slamTierLabel || String(year)),
+              slamTierLabel,
+              activeSlamOptId,
+              slamRevealedOptIds,
               songImg,
               songReveal: scope === 'month' ? finaleProgress : 1,
               vibeReveal: scope === 'partner' ? finaleProgress : 1,
