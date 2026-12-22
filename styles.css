@@ -4698,3 +4698,165 @@ input[type="color"] {
   .backlog-meta-inputs { grid-template-columns: 1fr; }
   .review-style-pill { font-size: 0.68rem; padding: 6px 2px; }
 }
+
+/* =========================================================
+   MULTI-ITEM MEDIA DAY TABS & MONTH BADGE
+   ========================================================= */
+.day-items-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.day-items-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
+}
+.day-items-tabs::-webkit-scrollbar { display: none; }
+.day-item-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  max-width: 150px;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.day-item-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.day-item-tab.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+.day-item-tab-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.16);
+  color: inherit;
+  font-size: 0.76rem;
+  line-height: 1;
+  margin-left: 2px;
+}
+.day-item-add-btn {
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.day-item-add-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.mcal-multi-badge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 3;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 0.58rem;
+  font-weight: 850;
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+  pointer-events: none;
+}
+
+/* =========================================================
+   TIMELAPSE STYLE & PACING CONTROLS (Poster Studio)
+   ========================================================= */
+.tl-controls-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+.tl-controls-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.tl-speed-seg {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+.tl-speed-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tl-speed-btn.active {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.tl-style-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tl-style-pill {
+  flex: 1 1 auto;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 5px 6px;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  text-align: center;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.tl-style-pill:hover { color: var(--text); border-color: var(--border-strong); }
+.tl-style-pill.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}

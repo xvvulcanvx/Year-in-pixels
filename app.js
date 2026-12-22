@@ -1064,8 +1064,12 @@
     return { monthIndex: mm - 1, day: dd };
   }
 
+  function extraPhotoKey(topicId, year, dateKey, extraId) {
+    return `${topicId}|${year}|${dateKey}|${extraId}`;
+  }
+
   function getEntry(topicId, year, dateKey) {
-    return (((state.entries[topicId] || {})[year] || {})[dateKey]) || { colors: [], note: '', highlight: '', creator: '', releaseDate: '', grade: '', coverUrl: '' };
+    return (((state.entries[topicId] || {})[year] || {})[dateKey]) || { colors: [], note: '', highlight: '', creator: '', releaseDate: '', grade: '', coverUrl: '', extras: [] };
   }
 
   function setEntry(topicId, year, dateKey, entry) {
@@ -1078,7 +1082,10 @@
     const hasRelease = entry.releaseDate && entry.releaseDate.trim();
     const hasGrade = entry.grade && entry.grade.trim();
     const hasCoverUrl = entry.coverUrl && entry.coverUrl.trim();
-    if (!hasColors && !hasNote && !hasHighlight && !hasCreator && !hasRelease && !hasGrade && !hasCoverUrl) {
+    const cleanExtras = Array.isArray(entry.extras)
+      ? entry.extras.filter(ex => ex && ((ex.title && ex.title.trim()) || ex.optId || ex.score || (ex.note && ex.note.trim()) || ex.coverUrl))
+      : [];
+    if (!hasColors && !hasNote && !hasHighlight && !hasCreator && !hasRelease && !hasGrade && !hasCoverUrl && !cleanExtras.length) {
       delete state.entries[topicId][year][dateKey];
     } else {
       const clean = { colors: entry.colors || [], note: entry.note || '' };
@@ -1087,6 +1094,7 @@
       if (hasRelease) clean.releaseDate = entry.releaseDate.trim();
       if (hasGrade) clean.grade = entry.grade.trim();
       if (hasCoverUrl) clean.coverUrl = entry.coverUrl.trim();
+      if (cleanExtras.length) clean.extras = cleanExtras;
       state.entries[topicId][year][dateKey] = clean;
     }
     saveState();
@@ -1224,44 +1232,84 @@
       const pKey = photoKey(topic.id, year, dk);
       const hasVault = PhotoVault.keys.has(pKey);
       const hasAnything = validCols.length > 0 || (e.highlight && e.highlight.trim()) || (e.note && e.note.trim()) || hasVault || e.coverUrl;
-      if (!hasAnything) return;
 
-      const title = (e.highlight || '').trim();
-      const normTitle = title ? title.toLowerCase() : '';
-      const primaryOptId = validCols[0] || null;
-      const primaryOpt = primaryOptId ? optMap[primaryOptId] : null;
-      const rating = getOptionRating(topic, primaryOptId);
+      const pushShelfRecord = (rec) => {
+        const title = (rec.title || '').trim();
+        const normTitle = title ? title.toLowerCase() : '';
+        const prevGroup = normTitle ? lastByTitle.get(normTitle) : null;
+        if (prevGroup && daysBetweenKeys(year, prevGroup.latestDateKey, dk) <= 5 && prevGroup.latestDateKey !== dk) {
+          prevGroup.daysCount++;
+          prevGroup.latestDateKey = dk;
+          prevGroup.extraId = rec.extraId || null;
+          if (rec.opt) { prevGroup.optId = rec.optId; prevGroup.opt = rec.opt; prevGroup.rating = rec.rating; }
+          if (rec.creator) prevGroup.creator = rec.creator;
+          if (rec.releaseDate) prevGroup.releaseDate = rec.releaseDate;
+          if (rec.grade) prevGroup.grade = rec.grade;
+          if (rec.note) prevGroup.note = rec.note;
+          if (rec.photoKey) prevGroup.photoKey = rec.photoKey;
+          if (rec.coverUrl) prevGroup.coverUrl = rec.coverUrl;
+        } else {
+          const item = {
+            title: title || `${MONTHS_ABBR[parseDateKey(dk).monthIndex]} ${parseDateKey(dk).day}`,
+            hasExplicitTitle: Boolean(title),
+            extraId: rec.extraId || null,
+            creator: rec.creator || '',
+            releaseDate: rec.releaseDate || '',
+            grade: rec.grade || '',
+            note: rec.note || '',
+            firstDateKey: dk,
+            latestDateKey: dk,
+            daysCount: 1,
+            optId: rec.optId || null,
+            opt: rec.opt || null,
+            rating: rec.rating,
+            photoKey: rec.photoKey || null,
+            coverUrl: rec.coverUrl || ''
+          };
+          groups.push(item);
+          if (normTitle) lastByTitle.set(normTitle, item);
+        }
+      };
 
-      const prevGroup = normTitle ? lastByTitle.get(normTitle) : null;
-      if (prevGroup && daysBetweenKeys(year, prevGroup.latestDateKey, dk) <= 5) {
-        prevGroup.daysCount++;
-        prevGroup.latestDateKey = dk;
-        if (primaryOpt) { prevGroup.optId = primaryOptId; prevGroup.opt = primaryOpt; prevGroup.rating = rating; }
-        if (e.creator && e.creator.trim()) prevGroup.creator = e.creator.trim();
-        if (e.releaseDate && e.releaseDate.trim()) prevGroup.releaseDate = e.releaseDate.trim();
-        if (e.grade && e.grade.trim()) prevGroup.grade = e.grade.trim();
-        if (e.note && e.note.trim()) prevGroup.note = e.note.trim();
-        if (hasVault) prevGroup.photoKey = pKey;
-        if (e.coverUrl) prevGroup.coverUrl = e.coverUrl;
-      } else {
-        const item = {
-          title: title || `${MONTHS_ABBR[parseDateKey(dk).monthIndex]} ${parseDateKey(dk).day}`,
-          hasExplicitTitle: Boolean(title),
+      if (hasAnything) {
+        const primaryOptId = validCols[0] || null;
+        const primaryOpt = primaryOptId ? optMap[primaryOptId] : null;
+        pushShelfRecord({
+          title: (e.highlight || '').trim(),
+          extraId: null,
           creator: (e.creator || '').trim(),
           releaseDate: (e.releaseDate || '').trim(),
           grade: (e.grade || '').trim(),
           note: (e.note || '').trim(),
-          firstDateKey: dk,
-          latestDateKey: dk,
-          daysCount: 1,
           optId: primaryOptId,
           opt: primaryOpt,
-          rating,
+          rating: getOptionRating(topic, primaryOptId),
           photoKey: hasVault ? pKey : null,
           coverUrl: e.coverUrl || ''
-        };
-        groups.push(item);
-        if (normTitle) lastByTitle.set(normTitle, item);
+        });
+      }
+
+      if (Array.isArray(e.extras) && e.extras.length) {
+        e.extras.forEach(ex => {
+          if (!ex) return;
+          const exOptId = (ex.optId && optMap[ex.optId]) ? ex.optId : (ex.score ? findOptionIdForScore(topic, ex.score) : null);
+          const exOpt = exOptId ? optMap[exOptId] : null;
+          const exPKey = extraPhotoKey(topic.id, year, dk, ex.id);
+          const hasExVault = PhotoVault.keys.has(exPKey);
+          pushShelfRecord({
+            title: (ex.title || '').trim(),
+            extraId: ex.id,
+            creator: (ex.creator || '').trim(),
+            releaseDate: (ex.releaseDate || '').trim(),
+            grade: ex.score ? `${ex.score}/5` : (ex.grade || ''),
+            note: (ex.note || '').trim(),
+            optId: exOptId,
+            opt: exOpt,
+            rating: ex.score || getOptionRating(topic, exOptId),
+            photoKey: hasExVault ? exPKey : null,
+            coverUrl: ex.coverUrl || ''
+          });
+        });
       }
     });
 
@@ -2032,8 +2080,10 @@
 
       const topRow = document.createElement('div');
       topRow.className = 'mcal-day-top';
+      const extraCount = Array.isArray(entry.extras) ? entry.extras.length : 0;
       const rating = validIds.length ? getOptionRating(topic, validIds[0]) : null;
-      const badges = `${rating ? `<span style="font-size:0.62rem;font-weight:800;">★${rating}</span>` : ''}${hasNote ? noteBadgeHtml : ''}`;
+      const multiPill = extraCount > 0 ? `<span style="font-size:0.6rem;font-weight:850;padding:1px 4px;border-radius:999px;background:var(--accent);color:var(--accent-text);">×${extraCount + 1}</span>` : '';
+      const badges = `${multiPill}${rating && !extraCount ? `<span style="font-size:0.62rem;font-weight:800;">★${rating}</span>` : ''}${hasNote ? noteBadgeHtml : ''}`;
       topRow.innerHTML = `<span class="mcal-num">${d}</span>${badges ? `<span class="mcal-top-badges">${badges}</span>` : ''}`;
       tile.appendChild(topRow);
 
@@ -2472,7 +2522,7 @@
 
       const openEntry = () => {
         const { monthIndex, day } = parseDateKey(item.latestDateKey);
-        openDayModal(state.currentYear, monthIndex, day);
+        openDayModal(state.currentYear, monthIndex, day, null, item.extraId || null);
       };
       card.onclick = openEntry;
       card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEntry(); } };
@@ -3160,7 +3210,7 @@
       if (wasRemoving) colors = colors.filter(c => c !== quickPaintOptionId);
       else colors = topic.multi ? [...colors, quickPaintOptionId] : [quickPaintOptionId];
       setEntry(topic.id, targetYear, dateKey, {
-        colors, note: entry.note || '', highlight: entry.highlight || '', creator: entry.creator || '', releaseDate: entry.releaseDate || '', grade: entry.grade || '', coverUrl: entry.coverUrl || ''
+        colors, note: entry.note || '', highlight: entry.highlight || '', creator: entry.creator || '', releaseDate: entry.releaseDate || '', grade: entry.grade || '', coverUrl: entry.coverUrl || '', extras: entry.extras || []
       });
       hapticTap(10);
       lastPoppedKey = dateKey;
@@ -3269,12 +3319,131 @@
     }
   }
 
-  async function openDayModal(year, monthIndex, day, backlogPrefill = null) {
+  let modalDaySlots = [];
+  let modalActiveSlotIdx = 0;
+  let modalDeletedExtraIds = [];
+
+  function stashActiveDaySlot() {
+    if (!modalDaySlots.length || modalActiveSlotIdx < 0 || modalActiveSlotIdx >= modalDaySlots.length) return;
+    const slot = modalDaySlots[modalActiveSlotIdx];
+    slot.colors = [...modalTempColors];
+    slot.score = modalHueletScore;
+    slot.title = document.getElementById('day-highlight').value;
+    slot.creator = document.getElementById('day-creator').value;
+    slot.releaseDate = document.getElementById('day-release-date').value;
+    slot.note = document.getElementById('day-note').value;
+    slot.coverUrl = modalCoverUrl;
+    slot.photoDataUrl = modalPhotoDataUrl;
+    slot.photoDirty = modalPhotoDirty;
+  }
+
+  function renderDayItemsBar(topic) {
+    const bar = document.getElementById('day-items-bar');
+    const tabsEl = document.getElementById('day-items-tabs');
+    const addBtn = document.getElementById('day-add-another-btn');
+    if (!bar || !tabsEl || !addBtn) return;
+    if (!isMediaTopic(topic)) {
+      bar.style.display = 'none';
+      return;
+    }
+    const meta = MEDIA_META[topic.mediaType] || MEDIA_META.movie;
+    bar.style.display = 'flex';
+    tabsEl.innerHTML = '';
+    if (modalDaySlots.length > 1) {
+      modalDaySlots.forEach((slot, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'day-item-tab' + (idx === modalActiveSlotIdx ? ' active' : '');
+        const label = (slot.title || '').trim() || `${meta.nounSingle} #${idx + 1}`;
+        btn.innerHTML = `<span class="day-item-tab-label">${idx + 1}. ${escapeHtml(label)}</span><span class="day-item-tab-del" title="Remove this ${escapeHtml(meta.nounSingle.toLowerCase())}">×</span>`;
+        btn.onclick = async () => {
+          if (idx === modalActiveSlotIdx) return;
+          stashActiveDaySlot();
+          modalActiveSlotIdx = idx;
+          await loadActiveDaySlot(topic);
+        };
+        btn.querySelector('.day-item-tab-del').onclick = async (e) => {
+          e.stopPropagation();
+          stashActiveDaySlot();
+          const removed = modalDaySlots.splice(idx, 1)[0];
+          if (removed && removed.id) modalDeletedExtraIds.push(removed.id);
+          modalActiveSlotIdx = Math.max(0, Math.min(modalActiveSlotIdx, modalDaySlots.length - 1));
+          await loadActiveDaySlot(topic);
+          hapticTap(8);
+        };
+        tabsEl.appendChild(btn);
+      });
+      addBtn.textContent = '+ Add';
+    } else {
+      addBtn.textContent = `+ Log Another ${meta.nounSingle}`;
+    }
+    addBtn.style.display = modalDaySlots.length >= 6 ? 'none' : 'inline-flex';
+  }
+
+  async function loadActiveDaySlot(topic) {
+    if (!selectedDate || !modalDaySlots.length) return;
+    const slot = modalDaySlots[modalActiveSlotIdx];
+    const meta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+    const useHueletPicker = usesHueletScorePicker(topic);
+    const { year, monthIndex, day } = selectedDate;
+    const dateKey = formatDateKey(monthIndex, day);
+
+    cancelDayCoverSearch();
+    document.getElementById('cover-picker-tray').classList.remove('open');
+
+    modalTempColors = [...(slot.colors || [])];
+    modalHueletScore = slot.score || null;
+    document.getElementById('day-highlight').value = slot.title || '';
+    document.getElementById('day-creator').value = slot.creator || '';
+    document.getElementById('day-release-date').value = slot.releaseDate || '';
+    document.getElementById('day-note').value = slot.note || '';
+
+    if (useHueletPicker) renderHueletScorePicker(topic);
+    else renderDayModalOptions(topic);
+    updateDayReviewCounter();
+    renderDayItemsBar(topic);
+
+    modalPhotoDataUrl = slot.photoDataUrl || null;
+    modalCoverUrl = slot.coverUrl || '';
+    modalPhotoDirty = Boolean(slot.photoDirty);
+    updateDayPhotoUI(meta.portrait);
+
+    if (!slot.photoLoaded && !slot.photoDirty) {
+      slot.photoLoaded = true;
+      const pKey = slot.id ? extraPhotoKey(topic.id, year, dateKey, slot.id) : photoKey(topic.id, year, dateKey);
+      if (PhotoVault.keys.has(pKey)) {
+        const dataUrl = await PhotoVault.get(pKey);
+        slot.photoDataUrl = dataUrl;
+        if (selectedDate && selectedDate.year === year && formatDateKey(selectedDate.monthIndex, selectedDate.day) === dateKey && modalDaySlots[modalActiveSlotIdx] === slot) {
+          modalPhotoDataUrl = dataUrl;
+          updateDayPhotoUI(meta.portrait);
+        }
+      }
+    }
+  }
+
+  document.getElementById('day-add-another-btn').onclick = async () => {
+    const topic = getActiveTopic();
+    if (!isMediaTopic(topic) || modalDaySlots.length >= 6) return;
+    stashActiveDaySlot();
+    modalDaySlots.push({
+      id: 'ex_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+      title: '', creator: '', releaseDate: '', score: null, colors: [], note: '',
+      coverUrl: '', photoDataUrl: null, photoDirty: false, photoLoaded: true
+    });
+    modalActiveSlotIdx = modalDaySlots.length - 1;
+    await loadActiveDaySlot(topic);
+    document.getElementById('day-highlight').focus();
+    hapticTap(8);
+  };
+
+  async function openDayModal(year, monthIndex, day, backlogPrefill = null, targetExtraId = null) {
     const topic = getActiveTopic();
     const isMedia = isMediaTopic(topic);
     const meta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
     selectedDate = { year, monthIndex, day };
     pendingBacklogMoveId = backlogPrefill && backlogPrefill.backlogId ? backlogPrefill.backlogId : null;
+    modalDeletedExtraIds = [];
     const dateKey = formatDateKey(monthIndex, day);
     const weekday = WEEKDAYS[new Date(year, monthIndex, day).getDay()];
 
@@ -3315,36 +3484,117 @@
     if (shareRevBtn) shareRevBtn.style.display = isMedia ? 'inline-flex' : 'none';
 
     document.getElementById('cover-picker-tray').classList.remove('open');
+    document.getElementById('save-day-btn').textContent = dayModalReturnToCapsule ? 'Save & Back' : 'Done';
 
     const entry = getEntry(topic.id, year, dateKey);
+
+    if (isMedia) {
+      const slot0Opt = (entry.colors && entry.colors.length) ? entry.colors[0] : null;
+      const slot0Score = parseHueletScore(entry.grade, slot0Opt ? getOptionRating(topic, slot0Opt) : null);
+      const slot0HasContent = Boolean((entry.highlight && entry.highlight.trim()) || slot0Opt || slot0Score || (entry.note && entry.note.trim()));
+
+      modalDaySlots = [{
+        id: null,
+        title: entry.highlight || '',
+        creator: entry.creator || '',
+        releaseDate: entry.releaseDate || '',
+        score: slot0Score,
+        colors: slot0Opt ? [slot0Opt] : [],
+        note: entry.note || '',
+        coverUrl: entry.coverUrl || '',
+        photoDataUrl: null,
+        photoDirty: false,
+        photoLoaded: false
+      }];
+
+      if (Array.isArray(entry.extras)) {
+        entry.extras.forEach(ex => {
+          if (!ex) return;
+          const exOpt = ex.optId || (ex.score ? findOptionIdForScore(topic, ex.score) : null);
+          const exScore = parseHueletScore(ex.score ? `${ex.score}/5` : ex.grade, exOpt ? getOptionRating(topic, exOpt) : null);
+          modalDaySlots.push({
+            id: ex.id || ('ex_' + Date.now() + '_' + Math.floor(Math.random() * 999)),
+            title: ex.title || '',
+            creator: ex.creator || '',
+            releaseDate: ex.releaseDate || '',
+            score: exScore,
+            colors: exOpt ? [exOpt] : [],
+            note: ex.note || '',
+            coverUrl: ex.coverUrl || '',
+            photoDataUrl: null,
+            photoDirty: false,
+            photoLoaded: false
+          });
+        });
+      }
+
+      if (backlogPrefill) {
+        if (slot0HasContent) {
+          modalDaySlots.push({
+            id: 'ex_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+            title: backlogPrefill.title || '',
+            creator: backlogPrefill.creator || '',
+            releaseDate: backlogPrefill.releaseDate || '',
+            score: null,
+            colors: [],
+            note: backlogPrefill.note || '',
+            coverUrl: backlogPrefill.coverUrl || '',
+            photoDataUrl: backlogPrefill.coverDataUrl || null,
+            photoDirty: Boolean(backlogPrefill.coverDataUrl || backlogPrefill.coverUrl),
+            photoLoaded: true
+          });
+          modalActiveSlotIdx = modalDaySlots.length - 1;
+        } else {
+          Object.assign(modalDaySlots[0], {
+            title: backlogPrefill.title || '',
+            creator: backlogPrefill.creator || '',
+            releaseDate: backlogPrefill.releaseDate || '',
+            note: backlogPrefill.note || '',
+            coverUrl: backlogPrefill.coverUrl || '',
+            photoDataUrl: backlogPrefill.coverDataUrl || null,
+            photoDirty: Boolean(backlogPrefill.coverDataUrl || backlogPrefill.coverUrl),
+            photoLoaded: true
+          });
+          modalActiveSlotIdx = 0;
+        }
+      } else if (targetExtraId) {
+        const foundIdx = modalDaySlots.findIndex(s => s.id === targetExtraId);
+        modalActiveSlotIdx = foundIdx !== -1 ? foundIdx : 0;
+      } else {
+        modalActiveSlotIdx = 0;
+      }
+
+      openModal('day-modal');
+      await loadActiveDaySlot(topic);
+      return;
+    }
+
+    // Standard non-media topic (Mood, Daily Habits, etc.)
+    modalDaySlots = [];
+    modalActiveSlotIdx = 0;
+    renderDayItemsBar(topic);
     modalTempColors = [...(entry.colors || [])];
-    const primaryRating = modalTempColors.length ? getOptionRating(topic, modalTempColors[0]) : null;
-    modalHueletScore = isMedia ? parseHueletScore(entry.grade, primaryRating) : null;
+    modalHueletScore = null;
+    document.getElementById('day-highlight').value = entry.highlight || '';
+    document.getElementById('day-creator').value = entry.creator || '';
+    document.getElementById('day-release-date').value = '';
+    document.getElementById('day-note').value = entry.note || '';
 
-    document.getElementById('day-highlight').value = (backlogPrefill && backlogPrefill.title) ? backlogPrefill.title : (entry.highlight || '');
-    document.getElementById('day-creator').value = (backlogPrefill && backlogPrefill.creator) ? backlogPrefill.creator : (entry.creator || '');
-    document.getElementById('day-release-date').value = (backlogPrefill && backlogPrefill.releaseDate) ? backlogPrefill.releaseDate : (entry.releaseDate || '');
-    document.getElementById('day-note').value = (backlogPrefill && backlogPrefill.note && !entry.note) ? backlogPrefill.note : (entry.note || '');
-
-    if (useHueletPicker) renderHueletScorePicker(topic);
-    else renderDayModalOptions(topic);
+    renderDayModalOptions(topic);
     updateDayReviewCounter();
 
-    modalPhotoDataUrl = (backlogPrefill && backlogPrefill.coverDataUrl) ? backlogPrefill.coverDataUrl : null;
-    modalCoverUrl = (backlogPrefill && backlogPrefill.coverUrl) ? backlogPrefill.coverUrl : (entry.coverUrl || '');
-    modalPhotoDirty = Boolean(backlogPrefill && (backlogPrefill.coverDataUrl || backlogPrefill.coverUrl));
+    modalPhotoDataUrl = null;
+    modalCoverUrl = entry.coverUrl || '';
+    modalPhotoDirty = false;
     updateDayPhotoUI(meta.portrait);
-    document.getElementById('save-day-btn').textContent = dayModalReturnToCapsule ? 'Save & Back' : 'Done';
     openModal('day-modal');
 
-    if (!backlogPrefill) {
-      const pKey = photoKey(topic.id, year, dateKey);
-      if (PhotoVault.keys.has(pKey)) {
-        const dataUrl = await PhotoVault.get(pKey);
-        if (selectedDate && selectedDate.year === year && formatDateKey(selectedDate.monthIndex, selectedDate.day) === dateKey) {
-          modalPhotoDataUrl = dataUrl;
-          updateDayPhotoUI(meta.portrait);
-        }
+    const pKey = photoKey(topic.id, year, dateKey);
+    if (PhotoVault.keys.has(pKey)) {
+      const dataUrl = await PhotoVault.get(pKey);
+      if (selectedDate && selectedDate.year === year && formatDateKey(selectedDate.monthIndex, selectedDate.day) === dateKey) {
+        modalPhotoDataUrl = dataUrl;
+        updateDayPhotoUI(meta.portrait);
       }
     }
   }
@@ -3523,7 +3773,13 @@
   }
 
   document.getElementById('find-cover-btn').onclick = () => runDayCoverSearch(false);
-  document.getElementById('day-highlight').addEventListener('input', scheduleAutoDayCoverSearch);
+  document.getElementById('day-highlight').addEventListener('input', () => {
+    scheduleAutoDayCoverSearch();
+    if (modalDaySlots.length > 1 && modalDaySlots[modalActiveSlotIdx]) {
+      modalDaySlots[modalActiveSlotIdx].title = document.getElementById('day-highlight').value;
+      renderDayItemsBar(getActiveTopic());
+    }
+  });
   document.getElementById('day-creator').addEventListener('input', scheduleAutoDayCoverSearch);
   document.getElementById('day-highlight').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); runDayCoverSearch(false); }
@@ -3540,40 +3796,127 @@
     if (!selectedDate) return;
     const topic = getActiveTopic();
     const isMedia = isMediaTopic(topic);
-    const dateKey = formatDateKey(selectedDate.monthIndex, selectedDate.day);
-    setEntry(topic.id, selectedDate.year, dateKey, {
-      colors: modalTempColors,
-      highlight: document.getElementById('day-highlight').value,
-      creator: document.getElementById('day-creator').value,
-      releaseDate: isMedia ? document.getElementById('day-release-date').value : '',
-      grade: isMedia && modalHueletScore ? `${modalHueletScore}/5` : '',
-      note: document.getElementById('day-note').value,
-      coverUrl: modalCoverUrl
-    });
+    const { year, monthIndex, day } = selectedDate;
+    const dateKey = formatDateKey(monthIndex, day);
 
-    const pKey = photoKey(topic.id, selectedDate.year, dateKey);
-    if (modalPhotoDirty) {
-      if (modalPhotoDataUrl) await PhotoVault.put(pKey, modalPhotoDataUrl);
-      else await PhotoVault.del(pKey);
+    let savedColors = [];
+    let hasSavedAnyContent = false;
+
+    if (isMedia && modalDaySlots.length) {
+      stashActiveDaySlot();
+      const nonEmpty = modalDaySlots.filter(s =>
+        (s.title && s.title.trim()) ||
+        (s.colors && s.colors.length) ||
+        s.score ||
+        (s.note && s.note.trim()) ||
+        s.coverUrl ||
+        s.photoDataUrl
+      );
+
+      // Delete any removed extra slots' cached photos
+      for (const delId of modalDeletedExtraIds) {
+        await PhotoVault.del(extraPhotoKey(topic.id, year, dateKey, delId));
+      }
+      modalDeletedExtraIds = [];
+
+      if (!nonEmpty.length) {
+        setEntry(topic.id, year, dateKey, { colors: [], note: '', highlight: '', creator: '', releaseDate: '', grade: '', coverUrl: '', extras: [] });
+        await PhotoVault.del(photoKey(topic.id, year, dateKey));
+      } else {
+        const primary = nonEmpty[0];
+        const extrasRaw = nonEmpty.slice(1);
+
+        // If slot 0 was promoted from an extra slot, transfer its photo cleanly to primary key!
+        if (primary.id) {
+          const oldExtraKey = extraPhotoKey(topic.id, year, dateKey, primary.id);
+          const dataToMove = primary.photoDataUrl || (PhotoVault.keys.has(oldExtraKey) ? await PhotoVault.get(oldExtraKey) : null);
+          if (dataToMove) await PhotoVault.put(photoKey(topic.id, year, dateKey), dataToMove);
+          else await PhotoVault.del(photoKey(topic.id, year, dateKey));
+          await PhotoVault.del(oldExtraKey);
+        } else if (primary.photoDirty) {
+          const pKey = photoKey(topic.id, year, dateKey);
+          if (primary.photoDataUrl) await PhotoVault.put(pKey, primary.photoDataUrl);
+          else await PhotoVault.del(pKey);
+        }
+
+        const primaryOptId = (primary.colors && primary.colors.length)
+          ? primary.colors[0]
+          : (primary.score ? findOptionIdForScore(topic, primary.score) : null);
+        if (primaryOptId) savedColors.push(primaryOptId);
+
+        const cleanExtras = [];
+        for (const ex of extrasRaw) {
+          const exId = ex.id || ('ex_' + Date.now() + '_' + Math.floor(Math.random() * 999));
+          const exOptId = (ex.colors && ex.colors.length)
+            ? ex.colors[0]
+            : (ex.score ? findOptionIdForScore(topic, ex.score) : null);
+          if (exOptId) savedColors.push(exOptId);
+          cleanExtras.push({
+            id: exId,
+            title: (ex.title || '').trim(),
+            creator: (ex.creator || '').trim(),
+            releaseDate: (ex.releaseDate || '').trim(),
+            score: ex.score || (exOptId ? getOptionRating(topic, exOptId) : null),
+            optId: exOptId || '',
+            note: (ex.note || '').trim(),
+            coverUrl: (ex.coverUrl || '').trim()
+          });
+          if (ex.photoDirty) {
+            const exKey = extraPhotoKey(topic.id, year, dateKey, exId);
+            if (ex.photoDataUrl) await PhotoVault.put(exKey, ex.photoDataUrl);
+            else await PhotoVault.del(exKey);
+          }
+        }
+
+        hasSavedAnyContent = true;
+        setEntry(topic.id, year, dateKey, {
+          colors: savedColors,
+          highlight: primary.title || '',
+          creator: primary.creator || '',
+          releaseDate: primary.releaseDate || '',
+          grade: primary.score ? `${primary.score}/5` : '',
+          note: primary.note || '',
+          coverUrl: primary.coverUrl || '',
+          extras: cleanExtras
+        });
+      }
+    } else {
+      savedColors = [...modalTempColors];
+      hasSavedAnyContent = Boolean(savedColors.length || document.getElementById('day-highlight').value.trim());
+      setEntry(topic.id, year, dateKey, {
+        colors: savedColors,
+        highlight: document.getElementById('day-highlight').value,
+        creator: document.getElementById('day-creator').value,
+        releaseDate: '',
+        grade: '',
+        note: document.getElementById('day-note').value,
+        coverUrl: modalCoverUrl
+      });
+
+      const pKey = photoKey(topic.id, year, dateKey);
+      if (modalPhotoDirty) {
+        if (modalPhotoDataUrl) await PhotoVault.put(pKey, modalPhotoDataUrl);
+        else await PhotoVault.del(pKey);
+      }
     }
 
     let movedFromBacklog = false;
-    if (pendingBacklogMoveId && (modalTempColors.length || document.getElementById('day-highlight').value.trim())) {
+    if (pendingBacklogMoveId && hasSavedAnyContent) {
       await removeBacklogItem(topic.id, pendingBacklogMoveId);
       pendingBacklogMoveId = null;
       movedFromBacklog = true;
     }
 
-    if (modalTempColors.length) hapticTap(10);
+    if (savedColors.length) hapticTap(10);
     lastPoppedKey = dateKey;
-    const firstOpt = modalTempColors.length ? topic.options.find(o => o.id === modalTempColors[0]) : null;
+    const firstOpt = savedColors.length ? topic.options.find(o => o.id === savedColors[0]) : null;
     lastPoppedColor = firstOpt ? getOptionColor(topic, firstOpt) : '';
     if (closeAfter) closeModal('day-modal');
     render();
     if (movedFromBacklog) {
       const meta = MEDIA_META[topic.mediaType || 'movie'] || MEDIA_META.movie;
       showToast(`Logged & cleared from ${meta.backlogLabel}!`);
-    } else if (closeAfter && modalTempColors.length && !dayModalReturnToCapsule) {
+    } else if (closeAfter && savedColors.length && !dayModalReturnToCapsule) {
       checkAndCelebrateMilestone(topic);
     }
   }
@@ -3658,8 +4001,17 @@
 
     const prevEntry = JSON.parse(JSON.stringify(getEntry(topic.id, year, dateKey)));
     const prevPhoto = PhotoVault.keys.has(pKey) ? await PhotoVault.get(pKey) : null;
+    const prevExtraPhotos = {};
+    if (Array.isArray(prevEntry.extras)) {
+      for (const ex of prevEntry.extras) {
+        if (!ex || !ex.id) continue;
+        const ek = extraPhotoKey(topic.id, year, dateKey, ex.id);
+        if (PhotoVault.keys.has(ek)) prevExtraPhotos[ek] = await PhotoVault.get(ek);
+        await PhotoVault.del(ek);
+      }
+    }
 
-    setEntry(topic.id, year, dateKey, { colors: [], note: '', highlight: '', creator: '', coverUrl: '' });
+    setEntry(topic.id, year, dateKey, { colors: [], note: '', highlight: '', creator: '', releaseDate: '', grade: '', coverUrl: '', extras: [] });
     await PhotoVault.del(pKey);
     closeModal('day-modal');
     render();
@@ -3667,6 +4019,9 @@
     showToast(`Cleared ${MONTHS_ABBR[monthIndex]} ${day}`, async () => {
       setEntry(topic.id, year, dateKey, prevEntry);
       if (prevPhoto) await PhotoVault.put(pKey, prevPhoto);
+      for (const [ek, val] of Object.entries(prevExtraPhotos)) {
+        if (val) await PhotoVault.put(ek, val);
+      }
       render();
       showToast('Day restored!');
     });
@@ -4485,6 +4840,61 @@
     return 1 - Math.pow(1 - x, 3);
   }
 
+  function drawStyledPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle, p, style, seed) {
+    if (!cols.length || p >= 1) {
+      drawPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle);
+      return;
+    }
+    drawPosterCell(ctx, x, y, w, h, [], theme, pixelStyle);
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    ctx.save();
+    if (style === 'slam') {
+      const e = easeOutCubic(p);
+      const sc = 1.9 - 0.9 * e;
+      ctx.globalAlpha = Math.min(1, p * 2.5);
+      ctx.translate(cx, cy);
+      ctx.scale(sc, sc);
+      ctx.translate(-cx, -cy);
+    } else if (style === 'flip') {
+      const sx = Math.max(0.05, Math.abs(Math.cos(p * Math.PI)));
+      ctx.translate(cx, cy);
+      ctx.scale(sx, 1);
+      ctx.translate(-cx, -cy);
+      if (p < 0.5) {
+        drawPosterCell(ctx, x, y, w, h, [theme.surface2], theme, pixelStyle);
+        ctx.restore();
+        return;
+      }
+    } else if (style === 'scrapbook') {
+      const e = easeOutCubic(p);
+      const rot = ((seed % 2 === 0 ? -1 : 1) * 0.14) * (1 - e);
+      ctx.globalAlpha = Math.min(1, p * 1.8);
+      ctx.translate(cx, cy - 16 * (1 - e));
+      ctx.rotate(rot);
+      ctx.scale(1.15 - 0.15 * e, 1.15 - 0.15 * e);
+      ctx.translate(-cx, -cy);
+    } else if (style === 'wave') {
+      const halo = Math.sin(p * Math.PI);
+      const sc = 0.85 + 0.15 * easeOutBack(p);
+      ctx.globalAlpha = Math.min(1, p * 1.6);
+      ctx.translate(cx, cy);
+      ctx.scale(sc, sc);
+      ctx.translate(-cx, -cy);
+      if (halo > 0.05) {
+        ctx.shadowColor = cols[0] || theme.accent;
+        ctx.shadowBlur = 22 * halo;
+      }
+    } else {
+      const sc = 0.3 + 0.7 * easeOutBack(p);
+      ctx.translate(cx, cy);
+      ctx.scale(sc, sc);
+      ctx.translate(-cx, -cy);
+    }
+    drawPosterCell(ctx, x, y, w, h, cols, theme, pixelStyle);
+    ctx.restore();
+  }
+
   async function renderPosterCanvas(animState = null) {
     const topic = getActiveTopic();
     const year = state.currentYear;
@@ -4546,15 +4956,26 @@
         return `${partnerMetrics.vibeMatch !== null ? `${partnerMetrics.vibeMatch}% Vibe Match` : 'Shared Mosaic'}  ·  ${partnerMetrics.sharedStreak}d Shared Streak  ·  ${partnerMetrics.overlapDays} Overlapping Days`;
       }
       if (scope === 'collage') {
-        const allItems = animState ? animState.collageItems : collectShelfItems(topic, year);
-        const visibleCount = animState ? Math.min(allItems.length, Math.floor(animState.revealItemsFloat)) : allItems.length;
-        const shownSlice = allItems.slice(0, visibleCount);
-        const rated = shownSlice.filter(it => parseHueletScore(it.grade, it.rating) !== null);
+        const allShelf = collectShelfItems(topic, year);
+        const perPage = format === 'story' ? 12 : 8;
+        if (animState) {
+          const shownSoFar = animState.cumulativeShown ?? animState.collageItems.length;
+          const totalAnim = animState.totalCollageCount || animState.collageItems.length;
+          const rated = allShelf.slice(0, Math.max(1, shownSoFar)).filter(it => parseHueletScore(it.grade, it.rating) !== null);
+          const avg = rated.length
+            ? (rated.reduce((a, b) => a + parseHueletScore(b.grade, b.rating), 0) / rated.length).toFixed(1)
+            : null;
+          const mMeta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+          const pgSuffix = animState.totalPages > 1 ? `  ·  Part ${animState.pageIdx + 1}/${animState.totalPages}` : '';
+          return `${shownSoFar} of ${totalAnim} ${totalAnim === 1 ? mMeta.nounSingle : mMeta.nounPlural}${avg ? `  ·  ${avg}/5 Avg` : ''}${pgSuffix}`;
+        }
+        const rated = allShelf.filter(it => parseHueletScore(it.grade, it.rating) !== null);
         const avg = rated.length
           ? (rated.reduce((a, b) => a + parseHueletScore(b.grade, b.rating), 0) / rated.length).toFixed(1)
           : null;
         const mMeta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
-        return `${visibleCount} ${visibleCount === 1 ? mMeta.nounSingle : mMeta.nounPlural}${avg ? `  ·  ${avg}/5 Avg` : ''}  ·  ${year} Shelf`;
+        const extraNote = allShelf.length > perPage ? `  ·  Top ${perPage} (+${allShelf.length - perPage} in Timelapse)` : `  ·  ${year} Shelf`;
+        return `${allShelf.length} ${allShelf.length === 1 ? mMeta.nounSingle : mMeta.nounPlural}${avg ? `  ·  ${avg}/5 Avg` : ''}${extraNote}`;
       }
       if (scope === 'year') {
         const logged = animState ? (animState.revealedCount || 0) : stats.totalLoggedDays;
@@ -4576,6 +4997,13 @@
     const cardH = H - cardTop - footerH;
     const cardW = W - pad * 2;
 
+    // Subtle camera micro-shake on Slam impact + smooth intro entrance
+    const shakeX = (animState && animState.shakeX) || 0;
+    const shakeY = (animState && animState.shakeY) || 0;
+    const introAlpha = (animState && typeof animState.introAlpha === 'number') ? animState.introAlpha : 1;
+    if (shakeX || shakeY) ctx.translate(shakeX, shakeY);
+    if (introAlpha < 1) ctx.globalAlpha = Math.max(0.05, introAlpha);
+
     ctx.fillStyle = theme.surface;
     fillRoundRect(ctx, pad, cardTop, cardW, cardH, 28);
     ctx.strokeStyle = theme.border;
@@ -4587,6 +5015,7 @@
       const shelfItems = animState
         ? animState.collageItems
         : collectShelfItems(topic, year).slice(0, format === 'story' ? 12 : 8);
+      const tlStyle = (animState && animState.style) || 'pop';
       const innerPad = 36;
       const availW = cardW - innerPad * 2;
       const availH = cardH - innerPad * 2;
@@ -4613,6 +5042,16 @@
         const startX = pad + (cardW - totalW) / 2;
         const startY = cardTop + (cardH - totalH) / 2;
 
+        // Clip inside card for smooth horizontal page-slide transitions on multi-page collages
+        ctx.save();
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(pad + 4, cardTop + 4, cardW - 8, cardH - 8, 24);
+        else ctx.rect(pad + 4, cardTop + 4, cardW - 8, cardH - 8);
+        ctx.clip();
+        if (animState && animState.pageSlideX) ctx.translate(animState.pageSlideX, 0);
+
+        const tilts = [-0.052, 0.042, -0.036, 0.048, -0.044, 0.034, -0.048, 0.04, -0.032, 0.046, -0.038, 0.03];
+
         for (let i = 0; i < shelfItems.length; i++) {
           const item = shelfItems[i];
           const col = i % cols;
@@ -4620,36 +5059,111 @@
           const x = startX + col * (coverW + gap);
           const y = startY + row * (tileH + gap);
 
-          // During timelapse, lock all grid slots & pop each cover smoothly into place!
+          // Order index: Chroma Wave uses diagonal (col + row) sweep!
+          const orderIdx = (animState && tlStyle === 'wave' && animState.waveOrder)
+            ? animState.waveOrder[i]
+            : i;
+
           let tileProg = 1;
           if (animState) {
-            const rawP = animState.revealItemsFloat - i;
+            const rawP = animState.revealItemsFloat - orderIdx;
             if (rawP <= 0) {
               ctx.fillStyle = theme.empty;
               fillRoundRect(ctx, x, y, coverW, coverH, 16);
               continue;
             }
-            tileProg = Math.min(1, rawP / 1.15);
+            tileProg = Math.min(1, rawP / 1.35);
           }
 
           let img = null;
           if (animState && animState.collageImgMap) {
-            img = animState.collageImgMap.get(i) || null;
+            img = animState.collageImgMap.get(item._animKey ?? i) || null;
           } else {
             const cached = item.photoKey ? await PhotoVault.get(item.photoKey) : null;
             img = await loadDataUrlImage(cached);
           }
 
-          const sc = tileProg < 1 ? (0.76 + 0.24 * easeOutBack(tileProg)) : 1;
-          const dy = tileProg < 1 ? (1 - easeOutCubic(tileProg)) * 18 : 0;
-          const alpha = tileProg < 1 ? Math.min(1, tileProg * 1.6) : 1;
+          const cx = x + coverW / 2;
+          const cy = y + coverH / 2;
+          const hScore = parseHueletScore(item.grade, item.rating);
+          const glowCol = hScore ? getHueletScoreColor(hScore) : theme.accent;
 
           ctx.save();
-          ctx.globalAlpha = alpha;
-          if (sc !== 1 || dy !== 0) {
-            ctx.translate(x + coverW / 2, y + coverH / 2 + dy);
-            ctx.scale(sc, sc);
-            ctx.translate(-(x + coverW / 2), -(y + coverH / 2));
+
+          // --- 5 DISTINCT SOCIAL ANIMATION STYLES ---
+          let showCardBack = false;
+          if (animState && tileProg < 1) {
+            if (tlStyle === 'slam') {
+              const e = easeOutCubic(tileProg);
+              const bounce = tileProg > 0.72 ? Math.sin(((tileProg - 0.72) / 0.28) * Math.PI) * 0.05 : 0;
+              const sc = 1.78 - 0.78 * e - bounce;
+              ctx.globalAlpha = Math.min(1, tileProg * 2.8);
+              ctx.translate(cx, cy);
+              ctx.scale(sc, sc);
+              ctx.translate(-cx, -cy);
+              ctx.shadowColor = 'rgba(0,0,0,0.42)';
+              ctx.shadowBlur = 34 * (1 - e) + 8;
+              ctx.shadowOffsetY = 18 * (1 - e) + 4;
+            } else if (tlStyle === 'flip') {
+              const cosVal = Math.cos(tileProg * Math.PI);
+              const sx = Math.max(0.04, Math.abs(cosVal));
+              showCardBack = tileProg < 0.5;
+              ctx.translate(cx, cy);
+              ctx.scale(sx, 1 + (1 - sx) * 0.04);
+              ctx.translate(-cx, -cy);
+            } else if (tlStyle === 'scrapbook') {
+              const e = easeOutCubic(tileProg);
+              const sc = 1.14 - 0.14 * e;
+              const dy = -42 * (1 - e);
+              const rot = tilts[i % tilts.length] * (1.8 - 0.8 * e);
+              ctx.globalAlpha = Math.min(1, tileProg * 1.9);
+              ctx.translate(cx, cy + dy);
+              ctx.rotate(rot);
+              ctx.scale(sc, sc);
+              ctx.translate(-cx, -cy);
+              ctx.shadowColor = 'rgba(0,0,0,0.28)';
+              ctx.shadowBlur = 24;
+              ctx.shadowOffsetY = 10;
+            } else if (tlStyle === 'wave') {
+              const e = easeOutCubic(tileProg);
+              const sc = 0.88 + 0.12 * easeOutBack(tileProg);
+              ctx.globalAlpha = Math.min(1, e * 1.4);
+              ctx.translate(cx, cy);
+              ctx.scale(sc, sc);
+              ctx.translate(-cx, -cy);
+              const halo = Math.sin(tileProg * Math.PI);
+              if (halo > 0.05) {
+                ctx.shadowColor = glowCol;
+                ctx.shadowBlur = 38 * halo;
+              }
+            } else {
+              // 'pop' — deliberate elastic spring-in
+              const sc = 0.72 + 0.28 * easeOutBack(tileProg);
+              const dy = (1 - easeOutCubic(tileProg)) * 22;
+              ctx.globalAlpha = Math.min(1, tileProg * 1.65);
+              ctx.translate(cx, cy + dy);
+              ctx.scale(sc, sc);
+              ctx.translate(-cx, -cy);
+            }
+          } else if (animState && tlStyle === 'scrapbook') {
+            // Keep tactile hand-placed micro-tilt once settled!
+            ctx.translate(cx, cy);
+            ctx.rotate(tilts[i % tilts.length] * 0.7);
+            ctx.translate(-cx, -cy);
+            ctx.shadowColor = 'rgba(0,0,0,0.20)';
+            ctx.shadowBlur = 16;
+            ctx.shadowOffsetY = 7;
+          }
+
+          if (showCardBack) {
+            ctx.fillStyle = theme.surface2;
+            fillRoundRect(ctx, x, y, coverW, coverH, 16);
+            ctx.strokeStyle = glowCol + '66';
+            ctx.lineWidth = 2.5;
+            strokeRoundRect(ctx, x, y, coverW, coverH, 16);
+            drawHueletMark(ctx, cx - 24, cy - 24, 48, theme.surface);
+            ctx.restore();
+            continue;
           }
 
           if (img) {
@@ -4675,8 +5189,12 @@
             ctx.textAlign = 'left';
           }
 
+          // Clear shadow before text/badge so captions stay razor sharp
+          ctx.shadowColor = 'transparent';
+          ctx.shadowBlur = 0;
+          ctx.shadowOffsetY = 0;
+
           // Huelet Score badge on cover top-right
-          const hScore = parseHueletScore(item.grade, item.rating);
           if (hScore || item.opt) {
             const bTxt = hScore ? `${hScore}/5` : item.opt.label.slice(0, 7);
             ctx.font = `800 18px ${font}`;
@@ -4691,7 +5209,7 @@
             ctx.textAlign = 'left';
           }
 
-          // Title + Creator/Date caption below cover (clamped cleanly to coverW so captions never overlap!)
+          // Title + Creator/Date caption below cover (clamped cleanly to coverW)
           ctx.fillStyle = theme.text;
           ctx.font = `700 20px ${font}`;
           const fitTitle = wrapCanvasLines(ctx, item.title, coverW - 4, 1)[0] || item.title.slice(0, 18);
@@ -4703,6 +5221,7 @@
           ctx.fillText(fitSub, x + 2, y + coverH + 34);
           ctx.restore();
         }
+        ctx.restore();
       }
     } else if (scope === 'partner' && partnerForPoster) {
       // Side-by-side Split Partner Vibe Match Mosaic (Left: You · Right: Partner)
@@ -4855,7 +5374,7 @@
           const dk = formatDateKey(m, d);
           const entry = getEntry(topic.id, year, dk);
           let cols = (entry.colors || []).map(cid => optMap[cid]).filter(Boolean);
-          let popScale = 1;
+          let cellProg = 1;
 
           if (animState && animState.revealKeyOrder && cols.length) {
             const ord = animState.revealKeyOrder.get(dk);
@@ -4863,24 +5382,13 @@
               const delta = animState.revealFloat - ord;
               if (delta <= 0) {
                 cols = [];
-              } else if (delta < 2.2) {
-                popScale = 0.35 + 0.65 * easeOutBack(delta / 2.2);
+              } else if (delta < 2.6) {
+                cellProg = delta / 2.6;
               }
             }
           }
 
-          if (popScale !== 1 && cols.length) {
-            // Draw empty slot underneath then pop colored pixel cleanly over it
-            drawPosterCell(ctx, x, y, cellW, cellH, [], theme, pixelStyle);
-            ctx.save();
-            ctx.translate(x + cellW / 2, y + cellH / 2);
-            ctx.scale(popScale, popScale);
-            ctx.translate(-(x + cellW / 2), -(y + cellH / 2));
-            drawPosterCell(ctx, x, y, cellW, cellH, cols, theme, pixelStyle);
-            ctx.restore();
-          } else {
-            drawPosterCell(ctx, x, y, cellW, cellH, cols, theme, pixelStyle);
-          }
+          drawStyledPosterCell(ctx, x, y, cellW, cellH, cols, theme, pixelStyle, cellProg, (animState && animState.style) || 'pop', m * 31 + d);
         }
       }
       ctx.textAlign = 'left';
@@ -4914,7 +5422,7 @@
         const dk = formatDateKey(monthIdx, d);
         const entry = getEntry(topic.id, year, dk);
         let cols = (entry.colors || []).map(cid => optMap[cid]).filter(Boolean);
-        let popScale = 1;
+        let cellProg = 1;
 
         if (animState && animState.revealKeyOrder && cols.length) {
           const ord = animState.revealKeyOrder.get(dk);
@@ -4922,23 +5430,13 @@
             const delta = animState.revealFloat - ord;
             if (delta <= 0) {
               cols = [];
-            } else if (delta < 1.8) {
-              popScale = 0.28 + 0.72 * easeOutBack(delta / 1.8);
+            } else if (delta < 2.2) {
+              cellProg = delta / 2.2;
             }
           }
         }
 
-        if (popScale !== 1 && cols.length) {
-          drawPosterCell(ctx, x, y, cellSize, cellSize, [], theme, pixelStyle);
-          ctx.save();
-          ctx.translate(x + cellSize / 2, y + cellSize / 2);
-          ctx.scale(popScale, popScale);
-          ctx.translate(-(x + cellSize / 2), -(y + cellSize / 2));
-          drawPosterCell(ctx, x, y, cellSize, cellSize, cols, theme, pixelStyle);
-          ctx.restore();
-        } else {
-          drawPosterCell(ctx, x, y, cellSize, cellSize, cols, theme, pixelStyle);
-        }
+        drawStyledPosterCell(ctx, x, y, cellSize, cellSize, cols, theme, pixelStyle, cellProg, (animState && animState.style) || 'pop', d);
 
         ctx.fillStyle = cols.length === 1 ? contrastTextColor(cols[0]) : theme.muted;
         ctx.globalAlpha = cols.length === 1 ? 0.92 : 0.72;
@@ -5174,6 +5672,29 @@
   // =========================================================
   let timelapseRecording = false;
   let timelapsePreview = null;
+  let timelapseStyle = 'pop';       // 'pop' | 'slam' | 'flip' | 'scrapbook' | 'wave'
+  let timelapseSpeed = 'aesthetic'; // 'aesthetic' | 'snappy'
+
+  document.querySelectorAll('#tl-style-pills .tl-style-pill').forEach(btn => {
+    btn.onclick = () => {
+      timelapseStyle = btn.dataset.style || 'pop';
+      document.querySelectorAll('#tl-style-pills .tl-style-pill').forEach(b => {
+        b.classList.toggle('active', b.dataset.style === timelapseStyle);
+      });
+      clearTimelapsePreview();
+      hapticTap(6);
+    };
+  });
+
+  ['tl-speed-aesthetic', 'tl-speed-snappy'].forEach(id => {
+    document.getElementById(id).onclick = (e) => {
+      timelapseSpeed = e.currentTarget.dataset.speed === 'snappy' ? 'snappy' : 'aesthetic';
+      document.getElementById('tl-speed-aesthetic').classList.toggle('active', timelapseSpeed === 'aesthetic');
+      document.getElementById('tl-speed-snappy').classList.toggle('active', timelapseSpeed === 'snappy');
+      clearTimelapsePreview();
+      hapticTap(6);
+    };
+  });
 
   function clearTimelapsePreview() {
     const vid = document.getElementById('poster-video-preview');
@@ -5231,24 +5752,27 @@
       const validIds = new Set(topic.options.map(o => o.id));
 
       // Pre-validate & pre-cache assets per scope so every frame renders flicker-free at 30fps!
-      let collageItems = [];
+      const speedMult = timelapseSpeed === 'snappy' ? 0.62 : 1.0;
+      const style = timelapseStyle || 'pop';
+      const perPage = format === 'story' ? 12 : 8;
+      let allCollageItems = [];
       let collageImgMap = null;
       let songImg = null;
       let filledKeys = [];
 
       if (scope === 'collage') {
-        // Lock the exact same grid order as the static collage so every cover pops cleanly into its final slot!
-        collageItems = collectShelfItems(topic, year).slice(0, format === 'story' ? 12 : 8);
-        if (!collageItems.length) {
+        // Support up to 36 covers across automatic multi-page chapters (e.g., 31 books -> 3 smooth pages!)
+        allCollageItems = collectShelfItems(topic, year).slice(0, 36).map((it, idx) => ({ ...it, _animKey: idx }));
+        if (!allCollageItems.length) {
           showToast(`Log at least 1 ${topic.name} cover first to record a collage timelapse`);
           return;
         }
         btn.textContent = 'Loading covers…';
         collageImgMap = new Map();
-        await Promise.all(collageItems.map(async (it, i) => {
+        await Promise.all(allCollageItems.map(async (it) => {
           const cached = it.photoKey ? await PhotoVault.get(it.photoKey) : null;
           const img = cached ? await loadDataUrlImage(cached) : await loadCanvasSafeImage(it.coverUrl || '');
-          collageImgMap.set(i, img);
+          collageImgMap.set(it._animKey, img);
         }));
       } else if (scope === 'partner') {
         const partnerForPoster = getActivePartner() || state.partners.find(p => p.year === year) || state.partners[0] || null;
@@ -5290,70 +5814,197 @@
         }
       }
 
-      const revealKeyOrder = new Map();
-      filledKeys.forEach((dk, i) => revealKeyOrder.set(dk, i));
-
       const stream = canvas.captureStream(30);
       const chunks = [];
-      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4500000 });
+      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4800000 });
       recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
       const stoppedPromise = new Promise(res => { recorder.onstop = res; });
 
       recorder.start();
 
-      // Tailored pacing per scope for crisp ~3.2s - 4.2s social Reels/Stories!
-      const paintFrames = scope === 'collage'
-        ? Math.max(36, Math.min(84, collageItems.length * 8))
-        : (scope === 'month'
-          ? Math.max(36, Math.min(68, filledKeys.length * 3))
-          : Math.max(48, Math.min(78, Math.round(filledKeys.length * 0.45) + 32)));
-      const finaleFrames = (scope === 'partner' || (scope === 'month' && getMonthlySong(year, monthIdx))) ? 22 : 8;
-      const holdFrames = 28;
-      const totalFrames = paintFrames + finaleFrames + holdFrames;
+      // Build clean frame timeline!
+      const introFrames = Math.round(12 * speedMult);
+      const holdFrames = Math.round(40 * speedMult);
 
-      for (let f = 0; f <= totalFrames; f++) {
-        const paintProgress = Math.min(1, f / paintFrames);
-        const finaleProgress = f <= paintFrames ? 0 : Math.min(1, (f - paintFrames) / Math.max(1, finaleFrames));
+      if (scope === 'collage') {
+        const pages = [];
+        for (let start = 0; start < allCollageItems.length; start += perPage) {
+          pages.push(allCollageItems.slice(start, start + perPage));
+        }
+        const totalPages = pages.length;
+        const perCardFrames = Math.max(7, Math.round(12 * speedMult));
+        const pageHoldFrames = Math.round((totalPages > 1 ? 26 : holdFrames) * speedMult);
+        const transFrames = totalPages > 1 ? Math.round(14 * speedMult) : 0;
 
-        let animState;
-        if (scope === 'collage') {
-          animState = {
-            collageItems,
+        // Precompute diagonal wave orders for each page
+        const pageWaveOrders = pages.map(pg => {
+          const cols = pg.length <= 2 ? pg.length : (pg.length <= 4 ? 2 : (format === 'story' ? 3 : 4));
+          const indexed = pg.map((_, idx) => ({ idx, diag: (idx % cols) + Math.floor(idx / cols) * 1.15 }));
+          indexed.sort((a, b) => a.diag - b.diag || a.idx - b.idx);
+          const rank = new Array(pg.length);
+          indexed.forEach((o, r) => { rank[o.idx] = r; });
+          return rank;
+        });
+
+        const pageFrameCounts = pages.map((pg, pIdx) => {
+          const paint = Math.max(24, pg.length * perCardFrames);
+          const hold = pIdx === totalPages - 1 ? holdFrames : pageHoldFrames;
+          const trans = pIdx < totalPages - 1 ? transFrames : 0;
+          return { paint, hold, trans, total: paint + hold + trans };
+        });
+        const grandTotal = introFrames + pageFrameCounts.reduce((s, x) => s + x.total, 0);
+        let doneFrames = 0;
+
+        // Smooth Intro Beat
+        for (let f = 0; f < introFrames; f++) {
+          await renderPosterCanvas({
+            style,
+            collageItems: pages[0],
             collageImgMap,
-            revealItemsFloat: paintProgress * (collageItems.length + 1.15)
-          };
-        } else {
-          const maxFloat = filledKeys.length + 2.2;
-          const revealFloat = paintProgress * maxFloat;
-          const revealedCount = Math.min(filledKeys.length, Math.floor(revealFloat));
-          const latestKey = revealedCount > 0 ? filledKeys[revealedCount - 1] : filledKeys[0];
-          const latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
-          animState = {
-            revealKeyOrder,
-            revealFloat,
-            revealedCount,
-            currentMonthLabel: latestM ? `${latestM} ${year}` : String(year),
-            songImg,
-            songReveal: scope === 'month' ? finaleProgress : 1,
-            vibeReveal: scope === 'partner' ? finaleProgress : 1
-          };
+            waveOrder: pageWaveOrders[0],
+            revealItemsFloat: 0,
+            cumulativeShown: 0,
+            totalCollageCount: allCollageItems.length,
+            pageIdx: 0,
+            totalPages,
+            introAlpha: easeOutCubic((f + 1) / introFrames)
+          });
+          doneFrames++;
+          btn.textContent = `Recording ${Math.round((doneFrames / grandTotal) * 100)}%`;
+          await new Promise(r => setTimeout(r, 33));
         }
 
-        await renderPosterCanvas(animState);
-        btn.textContent = `Recording ${Math.round((f / totalFrames) * 100)}%`;
-        await new Promise(r => setTimeout(r, 34));
+        // Render Each Collage Chapter Page
+        let priorShown = 0;
+        for (let pIdx = 0; pIdx < totalPages; pIdx++) {
+          const pg = pages[pIdx];
+          const counts = pageFrameCounts[pIdx];
+          const waveOrder = pageWaveOrders[pIdx];
+
+          for (let f = 0; f < counts.paint + counts.hold; f++) {
+            const paintP = Math.min(1, f / counts.paint);
+            const revealFloat = paintP * (pg.length + 1.35);
+            const shownOnPage = Math.min(pg.length, Math.floor(revealFloat));
+
+            // Micro camera-shake right when a Slam cover hits!
+            let shakeX = 0, shakeY = 0;
+            if (style === 'slam' && f < counts.paint) {
+              const frac = revealFloat - Math.floor(revealFloat);
+              if (frac > 0.68 && frac < 0.92 && shownOnPage > 0) {
+                const mag = (1 - (frac - 0.68) / 0.24) * 4;
+                shakeX = (f % 2 === 0 ? 1 : -1) * mag;
+                shakeY = (f % 3 === 0 ? 1 : -1) * mag * 0.7;
+              }
+            }
+
+            await renderPosterCanvas({
+              style,
+              collageItems: pg,
+              collageImgMap,
+              waveOrder,
+              revealItemsFloat: revealFloat,
+              cumulativeShown: priorShown + shownOnPage,
+              totalCollageCount: allCollageItems.length,
+              pageIdx: pIdx,
+              totalPages,
+              shakeX,
+              shakeY
+            });
+            doneFrames++;
+            btn.textContent = `Recording ${Math.round((doneFrames / grandTotal) * 100)}%`;
+            await new Promise(r => setTimeout(r, 33));
+          }
+
+          priorShown += pg.length;
+
+          // Smooth Horizontal Slide-Out Transition to Next Chapter Page
+          if (counts.trans > 0) {
+            for (let t = 0; t < counts.trans; t++) {
+              const tp = easeOutCubic((t + 1) / counts.trans);
+              await renderPosterCanvas({
+                style,
+                collageItems: pg,
+                collageImgMap,
+                waveOrder,
+                revealItemsFloat: pg.length + 2,
+                cumulativeShown: priorShown,
+                totalCollageCount: allCollageItems.length,
+                pageIdx: pIdx,
+                totalPages,
+                pageSlideX: -Math.round(tp * 980)
+              });
+              doneFrames++;
+              btn.textContent = `Recording ${Math.round((doneFrames / grandTotal) * 100)}%`;
+              await new Promise(r => setTimeout(r, 33));
+            }
+          }
+        }
+      } else {
+        // Year / Month / Partner Pixel Timelapses (with Chroma Wave diagonal ordering when style === 'wave')
+        const orderedKeys = style === 'wave'
+          ? filledKeys.slice().sort((a, b) => {
+              const pa = parseDateKey(a), pb = parseDateKey(b);
+              return (pa.monthIndex * 2.2 + pa.day * 0.7) - (pb.monthIndex * 2.2 + pb.day * 0.7);
+            })
+          : filledKeys;
+        const revealKeyOrder = new Map();
+        orderedKeys.forEach((dk, i) => revealKeyOrder.set(dk, i));
+
+        const basePaint = scope === 'month'
+          ? Math.max(66, Math.min(110, filledKeys.length * 4.2))
+          : Math.max(96, Math.min(138, Math.round(filledKeys.length * 0.55) + 64));
+        const paintFrames = Math.round(basePaint * speedMult);
+        const finaleFrames = Math.round(((scope === 'partner' || (scope === 'month' && getMonthlySong(year, monthIdx))) ? 30 : 10) * speedMult);
+        const totalFrames = introFrames + paintFrames + finaleFrames + holdFrames;
+
+        for (let f = 0; f <= totalFrames; f++) {
+          if (f < introFrames) {
+            await renderPosterCanvas({
+              style,
+              revealKeyOrder,
+              revealFloat: 0,
+              revealedCount: 0,
+              currentMonthLabel: String(year),
+              songImg,
+              songReveal: 0,
+              vibeReveal: 0,
+              introAlpha: easeOutCubic((f + 1) / introFrames)
+            });
+          } else {
+            const pf = f - introFrames;
+            const paintProgress = Math.min(1, pf / paintFrames);
+            const finaleProgress = pf <= paintFrames ? 0 : Math.min(1, (pf - paintFrames) / Math.max(1, finaleFrames));
+            const maxFloat = orderedKeys.length + 2.4;
+            const revealFloat = paintProgress * maxFloat;
+            const revealedCount = Math.min(orderedKeys.length, Math.floor(revealFloat));
+            const latestKey = revealedCount > 0 ? orderedKeys[revealedCount - 1] : orderedKeys[0];
+            const latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
+            await renderPosterCanvas({
+              style,
+              revealKeyOrder,
+              revealFloat,
+              revealedCount,
+              currentMonthLabel: latestM ? `${latestM} ${year}` : String(year),
+              songImg,
+              songReveal: scope === 'month' ? finaleProgress : 1,
+              vibeReveal: scope === 'partner' ? finaleProgress : 1
+            });
+          }
+          btn.textContent = `Recording ${Math.round((f / totalFrames) * 100)}%`;
+          await new Promise(r => setTimeout(r, 33));
+        }
       }
 
-      // Render final crisp static frame before stopping recorder
-      await renderPosterCanvas(null);
+      // Restore clean static canvas after recorder stops so multi-page collage doesn't flash page 1 on last frame
       recorder.stop();
       await stoppedPromise;
+      await renderPosterCanvas(null);
 
       const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
       const blob = new Blob(chunks, { type: mimeType });
       const slug = topic.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const scopeSlug = scope === 'month' ? FULL_MONTHS[monthIdx].toLowerCase() : scope;
-      const fileName = `huelet-${year}-${slug}-${scopeSlug}-timelapse.${ext}`;
+      const fileName = `huelet-${year}-${slug}-${scopeSlug}-${style}.${ext}`;
       const url = URL.createObjectURL(blob);
 
       // Show live looping video preview inside Poster Studio before saving/sharing!

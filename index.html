@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=43" />
+  <link rel="stylesheet" href="./styles.css?v=44" />
 </head>
 <body>
   <div class="app-shell">
@@ -269,6 +269,12 @@
         </div>
         <button class="close-btn" data-close="day-modal" aria-label="Close">×</button>
       </div>
+      <!-- Multi-Item Media Day Bar (Log 2+ movies/books/games/albums on the same day) -->
+      <div class="day-items-bar" id="day-items-bar" style="display:none;">
+        <div class="day-items-tabs" id="day-items-tabs"></div>
+        <button type="button" class="day-item-add-btn" id="day-add-another-btn">+ Log Another</button>
+      </div>
+
       <p class="modal-sub" id="day-modal-sub">Choose a status for this day:</p>
       <div class="option-list" id="day-options"></div>
 
@@ -421,10 +427,28 @@
         <input type="text" id="poster-title-input" placeholder="e.g. My 2027 on Huelet" />
       </div>
 
-      <label style="display:flex;align-items:center;gap:8px;font-size:0.78rem;color:var(--muted);margin-bottom:10px;cursor:pointer;">
+      <label style="display:flex;align-items:center;gap:8px;font-size:0.78rem;color:var(--muted);margin-bottom:9px;cursor:pointer;">
         <input type="checkbox" id="poster-watermark-check" checked />
         <span>Show subtle branding footer on poster</span>
       </label>
+
+      <!-- Timelapse Animation Style & Pacing -->
+      <div class="tl-controls-box" id="tl-controls-box">
+        <div class="tl-controls-head">
+          <span class="field-label" style="margin:0;">Timelapse Style</span>
+          <div class="tl-speed-seg" role="group" aria-label="Timelapse speed">
+            <button type="button" class="tl-speed-btn active" id="tl-speed-aesthetic" data-speed="aesthetic">Aesthetic</button>
+            <button type="button" class="tl-speed-btn" id="tl-speed-snappy" data-speed="snappy">Snappy</button>
+          </div>
+        </div>
+        <div class="tl-style-pills" id="tl-style-pills" role="radiogroup" aria-label="Timelapse animation style">
+          <button type="button" class="tl-style-pill active" data-style="pop">Pop</button>
+          <button type="button" class="tl-style-pill" data-style="slam">Slam</button>
+          <button type="button" class="tl-style-pill" data-style="flip">Flip</button>
+          <button type="button" class="tl-style-pill" data-style="scrapbook">Scrapbook</button>
+          <button type="button" class="tl-style-pill" data-style="wave">Wave</button>
+        </div>
+      </div>
 
       <div class="poster-preview-stage">
         <canvas id="poster-canvas"></canvas>
@@ -896,6 +920,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=43"></script>
+  <script src="./app.js?v=44"></script>
 </body>
 </html>
