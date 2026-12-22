@@ -4473,7 +4473,19 @@
     }
   }
 
-  async function renderPosterCanvas() {
+  function easeOutBack(t) {
+    const x = Math.max(0, Math.min(1, t));
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  }
+
+  function easeOutCubic(t) {
+    const x = Math.max(0, Math.min(1, t));
+    return 1 - Math.pow(1 - x, 3);
+  }
+
+  async function renderPosterCanvas(animState = null) {
     const topic = getActiveTopic();
     const year = state.currentYear;
     const theme = getActiveTheme();
@@ -4524,19 +4536,34 @@
 
     ctx.fillStyle = theme.muted;
     ctx.font = `600 ${format === 'story' ? 24 : 19}px ${font}`;
-    const subText = scope === 'partner' && partnerForPoster && partnerMetrics
-      ? `${partnerMetrics.vibeMatch !== null ? `${partnerMetrics.vibeMatch}% Vibe Match` : 'Shared Mosaic'}  ·  ${partnerMetrics.sharedStreak}d Shared Streak  ·  ${partnerMetrics.overlapDays} Overlapping Days`
-      : (scope === 'collage'
-      ? (() => {
-          const sItems = collectShelfItems(topic, year);
-          const rated = sItems.filter(it => it.rating !== null);
-          const avg = rated.length ? (rated.reduce((a, b) => a + b.rating, 0) / rated.length).toFixed(1) : null;
-          const mMeta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
-          return `${sItems.length} ${sItems.length === 1 ? mMeta.nounSingle : mMeta.nounPlural}${avg ? `  ·  ${avg} ★ Avg` : ''}  ·  ${year} Shelf`;
-        })()
-      : (scope === 'year'
-        ? `${pluralDays(stats.totalLoggedDays)} logged  ·  ${stats.bestStreak}d best streak  ·  ${Math.round((stats.totalLoggedDays / stats.totalPossibleDays) * 100)}% of ${year}`
-        : `${topic.name}  ·  ${pluralDays(stats.monthlyCounts[monthIdx])} logged in ${FULL_MONTHS[monthIdx]}`));
+    const subText = (() => {
+      if (scope === 'partner' && partnerForPoster && partnerMetrics) {
+        if (animState && animState.vibeReveal < 1) {
+          const shownDays = animState.revealedCount || 0;
+          const mLbl = animState.currentMonthLabel || String(year);
+          return `${pluralDays(shownDays)} painted together  ·  ${mLbl}`;
+        }
+        return `${partnerMetrics.vibeMatch !== null ? `${partnerMetrics.vibeMatch}% Vibe Match` : 'Shared Mosaic'}  ·  ${partnerMetrics.sharedStreak}d Shared Streak  ·  ${partnerMetrics.overlapDays} Overlapping Days`;
+      }
+      if (scope === 'collage') {
+        const allItems = animState ? animState.collageItems : collectShelfItems(topic, year);
+        const visibleCount = animState ? Math.min(allItems.length, Math.floor(animState.revealItemsFloat)) : allItems.length;
+        const shownSlice = allItems.slice(0, visibleCount);
+        const rated = shownSlice.filter(it => parseHueletScore(it.grade, it.rating) !== null);
+        const avg = rated.length
+          ? (rated.reduce((a, b) => a + parseHueletScore(b.grade, b.rating), 0) / rated.length).toFixed(1)
+          : null;
+        const mMeta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
+        return `${visibleCount} ${visibleCount === 1 ? mMeta.nounSingle : mMeta.nounPlural}${avg ? `  ·  ${avg}/5 Avg` : ''}  ·  ${year} Shelf`;
+      }
+      if (scope === 'year') {
+        const logged = animState ? (animState.revealedCount || 0) : stats.totalLoggedDays;
+        const pct = Math.round((logged / stats.totalPossibleDays) * 100);
+        return `${pluralDays(logged)} logged  ·  ${stats.bestStreak}d best streak  ·  ${pct}% of ${year}`;
+      }
+      const mLogged = animState ? (animState.revealedCount || 0) : stats.monthlyCounts[monthIdx];
+      return `${topic.name}  ·  ${pluralDays(mLogged)} logged in ${FULL_MONTHS[monthIdx]}`;
+    })();
     ctx.fillText(subText, pad + bm + 20, topY + (format === 'story' ? 54 : 42));
 
     const optMap = {};
@@ -4557,7 +4584,9 @@
 
     if (scope === 'collage') {
       const mMeta = MEDIA_META[topic.mediaType || 'none'] || MEDIA_META.none;
-      const shelfItems = collectShelfItems(topic, year).slice(0, format === 'story' ? 12 : 8);
+      const shelfItems = animState
+        ? animState.collageItems
+        : collectShelfItems(topic, year).slice(0, format === 'story' ? 12 : 8);
       const innerPad = 36;
       const availW = cardW - innerPad * 2;
       const availH = cardH - innerPad * 2;
@@ -4591,20 +4620,49 @@
           const x = startX + col * (coverW + gap);
           const y = startY + row * (tileH + gap);
 
-          const cached = item.photoKey ? await PhotoVault.get(item.photoKey) : null;
-          const img = await loadDataUrlImage(cached);
+          // During timelapse, lock all grid slots & pop each cover smoothly into place!
+          let tileProg = 1;
+          if (animState) {
+            const rawP = animState.revealItemsFloat - i;
+            if (rawP <= 0) {
+              ctx.fillStyle = theme.empty;
+              fillRoundRect(ctx, x, y, coverW, coverH, 16);
+              continue;
+            }
+            tileProg = Math.min(1, rawP / 1.15);
+          }
+
+          let img = null;
+          if (animState && animState.collageImgMap) {
+            img = animState.collageImgMap.get(i) || null;
+          } else {
+            const cached = item.photoKey ? await PhotoVault.get(item.photoKey) : null;
+            img = await loadDataUrlImage(cached);
+          }
+
+          const sc = tileProg < 1 ? (0.76 + 0.24 * easeOutBack(tileProg)) : 1;
+          const dy = tileProg < 1 ? (1 - easeOutCubic(tileProg)) * 18 : 0;
+          const alpha = tileProg < 1 ? Math.min(1, tileProg * 1.6) : 1;
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          if (sc !== 1 || dy !== 0) {
+            ctx.translate(x + coverW / 2, y + coverH / 2 + dy);
+            ctx.scale(sc, sc);
+            ctx.translate(-(x + coverW / 2), -(y + coverH / 2));
+          }
+
           if (img) {
             ctx.save();
             ctx.beginPath();
             if (ctx.roundRect) ctx.roundRect(x, y, coverW, coverH, 16);
             else ctx.rect(x, y, coverW, coverH);
             ctx.clip();
-            // Cover crop
             const ir = img.width / img.height;
             const cr = coverW / coverH;
             let sx = 0, sy = 0, sw = img.width, sh = img.height;
             if (ir > cr) { sw = img.height * cr; sx = (img.width - sw) / 2; }
-            else { sh = img.width / cr; sy = (img.height - sh) / 2; }
+            else { sh = img.width / cr; sy = Math.round((img.height - sh) * 0.14); }
             ctx.drawImage(img, sx, sy, sw, sh, x, y, coverW, coverH);
             ctx.restore();
           } else {
@@ -4617,13 +4675,14 @@
             ctx.textAlign = 'left';
           }
 
-          // Rating badge on cover top-right
-          if (item.opt) {
-            const bTxt = item.rating ? `★ ${item.rating}/5` : item.opt.label.slice(0, 7);
+          // Huelet Score badge on cover top-right
+          const hScore = parseHueletScore(item.grade, item.rating);
+          if (hScore || item.opt) {
+            const bTxt = hScore ? `${hScore}/5` : item.opt.label.slice(0, 7);
             ctx.font = `800 18px ${font}`;
-            const bw = ctx.measureText(bTxt).width + 20;
+            const bw = ctx.measureText(bTxt).width + 22;
             const bh = 30;
-            const pBadgeBg = getOptionColor(topic, item.opt);
+            const pBadgeBg = hScore ? getHueletScoreColor(hScore) : getOptionColor(topic, item.opt);
             ctx.fillStyle = pBadgeBg;
             fillRoundRect(ctx, x + coverW - bw - 10, y + 10, bw, bh, 15);
             ctx.fillStyle = contrastTextColor(pBadgeBg);
@@ -4632,14 +4691,17 @@
             ctx.textAlign = 'left';
           }
 
-          // Title + Date caption below cover
+          // Title + Creator/Date caption below cover (clamped cleanly to coverW so captions never overlap!)
           ctx.fillStyle = theme.text;
           ctx.font = `700 20px ${font}`;
-          ctx.fillText(item.title.slice(0, 20), x + 2, y + coverH + 10);
+          const fitTitle = wrapCanvasLines(ctx, item.title, coverW - 4, 1)[0] || item.title.slice(0, 18);
+          ctx.fillText(fitTitle, x + 2, y + coverH + 10);
           ctx.fillStyle = theme.muted;
           ctx.font = `600 16px ${font}`;
-          const capSub = item.creator ? item.creator.slice(0, 22) : formatDateSpan(item.firstDateKey, item.latestDateKey);
-          ctx.fillText(capSub, x + 2, y + coverH + 34);
+          const rawSub = item.creator || formatDateSpan(item.firstDateKey, item.latestDateKey);
+          const fitSub = wrapCanvasLines(ctx, rawSub, coverW - 4, 1)[0] || rawSub.slice(0, 20);
+          ctx.fillText(fitSub, x + 2, y + coverH + 34);
+          ctx.restore();
         }
       }
     } else if (scope === 'partner' && partnerForPoster) {
@@ -4650,13 +4712,28 @@
       const headerH = 38;
       const dayLblW = 36;
 
-      // Top Vibe Match Highlight Pill inside the poster card
+      // Top Vibe Match Highlight Pill (animates smoothly from painting -> rolled-up Vibe Match % finale!)
       const myName = (state.prefs.displayName || 'You').trim() || 'You';
-      const vibeTxt = partnerMetrics && partnerMetrics.vibeMatch !== null
-        ? `${partnerMetrics.vibeMatch}% VIBE MATCH   ·   ${partnerMetrics.sharedStreak}d SHARED STREAK`
-        : `${myName.toUpperCase()}  +  ${partnerForPoster.name.toUpperCase()}`;
-      ctx.fillStyle = theme.surface2;
+      let vibeTxt = `${myName.toUpperCase()}  +  ${partnerForPoster.name.toUpperCase()}`;
+      let pillGlow = false;
+      if (animState && animState.vibeReveal <= 0) {
+        const mLabel = animState.currentMonthLabel ? `  ·  ${animState.currentMonthLabel.toUpperCase()}` : '';
+        vibeTxt = `PAINTING ${myName.toUpperCase()} + ${partnerForPoster.name.toUpperCase()}${mLabel}`;
+      } else if (partnerMetrics && partnerMetrics.vibeMatch !== null) {
+        const easeV = animState ? easeOutCubic(animState.vibeReveal) : 1;
+        const pctShow = Math.round(partnerMetrics.vibeMatch * easeV);
+        const streakShow = Math.round(partnerMetrics.sharedStreak * easeV);
+        vibeTxt = `${pctShow}% VIBE MATCH   ·   ${streakShow}d SHARED STREAK`;
+        pillGlow = Boolean(animState && animState.vibeReveal > 0.25);
+      }
+
+      ctx.fillStyle = pillGlow ? theme.accent + '22' : theme.surface2;
       fillRoundRect(ctx, pad + innerPadX, cardTop + innerPadY, cardW - innerPadX * 2, badgeStripH, 16);
+      if (pillGlow) {
+        ctx.strokeStyle = theme.accent + '88';
+        ctx.lineWidth = 2;
+        strokeRoundRect(ctx, pad + innerPadX, cardTop + innerPadY, cardW - innerPadX * 2, badgeStripH, 16);
+      }
       ctx.fillStyle = theme.accent;
       ctx.font = `800 ${format === 'story' ? 24 : 19}px ${font}`;
       ctx.textAlign = 'center';
@@ -4697,8 +4774,30 @@
           const myCols = (myEntry.colors || []).map(cid => optMap[cid]).filter(Boolean);
           const pIdxs = (partnerForPoster.days && partnerForPoster.days[dk]) || [];
           const pOpt = pIdxs.length ? partnerForPoster.options[pIdxs[0]] : null;
-          const leftCol = myCols.length ? myCols[0] : theme.empty;
-          const rightCol = pOpt ? pOpt.color : theme.empty;
+
+          let revealProg = 1;
+          let isRevealed = true;
+          if (animState && animState.revealKeyOrder) {
+            const ord = animState.revealKeyOrder.get(dk);
+            if (ord !== undefined) {
+              const delta = animState.revealFloat - ord;
+              if (delta <= 0) { isRevealed = false; revealProg = 0; }
+              else revealProg = Math.min(1, delta / 1.8);
+            }
+          }
+
+          const leftCol = (isRevealed && myCols.length) ? myCols[0] : theme.empty;
+          const rightCol = (isRevealed && pOpt) ? pOpt.color : theme.empty;
+          const popScale = (isRevealed && revealProg < 1 && (myCols.length || pOpt))
+            ? (0.4 + 0.6 * easeOutBack(revealProg))
+            : 1;
+
+          ctx.save();
+          if (popScale !== 1) {
+            ctx.translate(x + cellW / 2, y + cellH / 2);
+            ctx.scale(popScale, popScale);
+            ctx.translate(-(x + cellW / 2), -(y + cellH / 2));
+          }
 
           if (pixelStyle === 'circle') {
             const rad = Math.min(cellW / 4.4, cellH / 2.3);
@@ -4721,6 +4820,7 @@
             ctx.fillRect(x + cellW / 2 - 0.75, y, 1.5, cellH);
             ctx.restore();
           }
+          ctx.restore();
         }
       }
       ctx.textAlign = 'left';
@@ -4752,9 +4852,35 @@
         for (let m = 0; m < 12; m++) {
           const x = startX + m * (cellW + gapX);
           if (!isValidDate(year, m, d)) continue;
-          const entry = getEntry(topic.id, year, formatDateKey(m, d));
-          const cols = (entry.colors || []).map(cid => optMap[cid]).filter(Boolean);
-          drawPosterCell(ctx, x, y, cellW, cellH, cols, theme, pixelStyle);
+          const dk = formatDateKey(m, d);
+          const entry = getEntry(topic.id, year, dk);
+          let cols = (entry.colors || []).map(cid => optMap[cid]).filter(Boolean);
+          let popScale = 1;
+
+          if (animState && animState.revealKeyOrder && cols.length) {
+            const ord = animState.revealKeyOrder.get(dk);
+            if (ord !== undefined) {
+              const delta = animState.revealFloat - ord;
+              if (delta <= 0) {
+                cols = [];
+              } else if (delta < 2.2) {
+                popScale = 0.35 + 0.65 * easeOutBack(delta / 2.2);
+              }
+            }
+          }
+
+          if (popScale !== 1 && cols.length) {
+            // Draw empty slot underneath then pop colored pixel cleanly over it
+            drawPosterCell(ctx, x, y, cellW, cellH, [], theme, pixelStyle);
+            ctx.save();
+            ctx.translate(x + cellW / 2, y + cellH / 2);
+            ctx.scale(popScale, popScale);
+            ctx.translate(-(x + cellW / 2), -(y + cellH / 2));
+            drawPosterCell(ctx, x, y, cellW, cellH, cols, theme, pixelStyle);
+            ctx.restore();
+          } else {
+            drawPosterCell(ctx, x, y, cellW, cellH, cols, theme, pixelStyle);
+          }
         }
       }
       ctx.textAlign = 'left';
@@ -4785,9 +4911,34 @@
         const slot = firstDow + d - 1;
         const x = startX + (slot % 7) * (cellSize + gap);
         const y = startY + Math.floor(slot / 7) * (cellSize + gap);
-        const entry = getEntry(topic.id, year, formatDateKey(monthIdx, d));
-        const cols = (entry.colors || []).map(cid => optMap[cid]).filter(Boolean);
-        drawPosterCell(ctx, x, y, cellSize, cellSize, cols, theme, pixelStyle);
+        const dk = formatDateKey(monthIdx, d);
+        const entry = getEntry(topic.id, year, dk);
+        let cols = (entry.colors || []).map(cid => optMap[cid]).filter(Boolean);
+        let popScale = 1;
+
+        if (animState && animState.revealKeyOrder && cols.length) {
+          const ord = animState.revealKeyOrder.get(dk);
+          if (ord !== undefined) {
+            const delta = animState.revealFloat - ord;
+            if (delta <= 0) {
+              cols = [];
+            } else if (delta < 1.8) {
+              popScale = 0.28 + 0.72 * easeOutBack(delta / 1.8);
+            }
+          }
+        }
+
+        if (popScale !== 1 && cols.length) {
+          drawPosterCell(ctx, x, y, cellSize, cellSize, [], theme, pixelStyle);
+          ctx.save();
+          ctx.translate(x + cellSize / 2, y + cellSize / 2);
+          ctx.scale(popScale, popScale);
+          ctx.translate(-(x + cellSize / 2), -(y + cellSize / 2));
+          drawPosterCell(ctx, x, y, cellSize, cellSize, cols, theme, pixelStyle);
+          ctx.restore();
+        } else {
+          drawPosterCell(ctx, x, y, cellSize, cellSize, cols, theme, pixelStyle);
+        }
 
         ctx.fillStyle = cols.length === 1 ? contrastTextColor(cols[0]) : theme.muted;
         ctx.globalAlpha = cols.length === 1 ? 0.92 : 0.72;
@@ -4799,68 +4950,81 @@
       ctx.textAlign = 'left';
     }
 
-    // Song of the Month Banner on Monthly Wrap-Up Poster
+    // Song of the Month Banner on Monthly Wrap-Up Poster (smooth finale slide-up during timelapse!)
     let nextY = cardTop + cardH + (format === 'story' ? 28 : 18);
     if (monthlySong) {
-      ctx.fillStyle = theme.surface;
-      fillRoundRect(ctx, pad, nextY, cardW, songCardH, 22);
-      ctx.strokeStyle = theme.border;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      const artSize = songCardH - 28;
-      const artX = pad + 18;
-      const artY = nextY + 14;
-      const aKey = songArtKey(year, monthIdx);
-      const cachedArt = PhotoVault.keys.has(aKey) ? await PhotoVault.get(aKey) : null;
-      const artImg = await loadDataUrlImage(cachedArt);
-
-      if (artImg) {
+      const songEase = animState ? easeOutCubic(animState.songReveal ?? 1) : 1;
+      if (songEase > 0.01) {
         ctx.save();
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(artX, artY, artSize, artSize, 14);
-        else ctx.rect(artX, artY, artSize, artSize);
-        ctx.clip();
-        ctx.drawImage(artImg, artX, artY, artSize, artSize);
-        ctx.restore();
-      } else {
-        ctx.fillStyle = theme.surface2;
-        fillRoundRect(ctx, artX, artY, artSize, artSize, 14);
+        ctx.globalAlpha = songEase;
+        const slideDy = (1 - songEase) * 28;
+        ctx.translate(0, slideDy);
+
+        ctx.fillStyle = theme.surface;
+        fillRoundRect(ctx, pad, nextY, cardW, songCardH, 22);
+        ctx.strokeStyle = theme.border;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const artSize = songCardH - 28;
+        const artX = pad + 18;
+        const artY = nextY + 14;
+        let artImg = null;
+        if (animState && 'songImg' in animState) {
+          artImg = animState.songImg;
+        } else {
+          const aKey = songArtKey(year, monthIdx);
+          const cachedArt = PhotoVault.keys.has(aKey) ? await PhotoVault.get(aKey) : null;
+          artImg = await loadDataUrlImage(cachedArt);
+        }
+
+        if (artImg) {
+          ctx.save();
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(artX, artY, artSize, artSize, 14);
+          else ctx.rect(artX, artY, artSize, artSize);
+          ctx.clip();
+          ctx.drawImage(artImg, artX, artY, artSize, artSize);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = theme.surface2;
+          fillRoundRect(ctx, artX, artY, artSize, artSize, 14);
+          ctx.fillStyle = theme.accent;
+          ctx.font = `800 ${Math.round(artSize * 0.45)}px ${font}`;
+          ctx.textAlign = 'center';
+          ctx.fillText('♫', artX + artSize / 2, artY + artSize * 0.25);
+          ctx.textAlign = 'left';
+        }
+
+        const tx = artX + artSize + 22;
+        const plat = detectMusicPlatform(monthlySong.url);
         ctx.fillStyle = theme.accent;
-        ctx.font = `800 ${Math.round(artSize * 0.45)}px ${font}`;
+        ctx.font = `800 ${format === 'story' ? 18 : 15}px ${font}`;
+        ctx.fillText(`♫  SONG OF ${FULL_MONTHS[monthIdx].toUpperCase()}`, tx, nextY + (format === 'story' ? 22 : 16));
+
+        ctx.fillStyle = theme.text;
+        ctx.font = `800 ${format === 'story' ? 32 : 25}px ${font}`;
+        ctx.fillText((monthlySong.title || '').slice(0, 34), tx, nextY + (format === 'story' ? 52 : 40));
+
+        ctx.fillStyle = theme.muted;
+        ctx.font = `600 ${format === 'story' ? 22 : 18}px ${font}`;
+        ctx.fillText((monthlySong.artist || plat.label).slice(0, 38), tx, nextY + (format === 'story' ? 94 : 72));
+
+        // Platform Pill on right
+        const pillLabel = plat.label;
+        ctx.font = `700 ${format === 'story' ? 18 : 15}px ${font}`;
+        const pw = ctx.measureText(pillLabel).width + 32;
+        const ph = format === 'story' ? 36 : 30;
+        const px = pad + cardW - pw - 22;
+        const py = nextY + (songCardH - ph) / 2;
+        ctx.fillStyle = plat.color || theme.accent;
+        fillRoundRect(ctx, px, py, pw, ph, ph / 2);
+        ctx.fillStyle = plat.color ? plat.text : theme.bg;
         ctx.textAlign = 'center';
-        ctx.fillText('♫', artX + artSize / 2, artY + artSize * 0.25);
+        ctx.fillText(pillLabel, px + pw / 2, py + (format === 'story' ? 8 : 6));
         ctx.textAlign = 'left';
+        ctx.restore();
       }
-
-      const tx = artX + artSize + 22;
-      const plat = detectMusicPlatform(monthlySong.url);
-      ctx.fillStyle = theme.accent;
-      ctx.font = `800 ${format === 'story' ? 18 : 15}px ${font}`;
-      ctx.fillText(`♫  SONG OF ${FULL_MONTHS[monthIdx].toUpperCase()}`, tx, nextY + (format === 'story' ? 22 : 16));
-
-      ctx.fillStyle = theme.text;
-      ctx.font = `800 ${format === 'story' ? 32 : 25}px ${font}`;
-      ctx.fillText((monthlySong.title || '').slice(0, 34), tx, nextY + (format === 'story' ? 52 : 40));
-
-      ctx.fillStyle = theme.muted;
-      ctx.font = `600 ${format === 'story' ? 22 : 18}px ${font}`;
-      ctx.fillText((monthlySong.artist || plat.label).slice(0, 38), tx, nextY + (format === 'story' ? 94 : 72));
-
-      // Platform Pill on right
-      const pillLabel = plat.label;
-      ctx.font = `700 ${format === 'story' ? 18 : 15}px ${font}`;
-      const pw = ctx.measureText(pillLabel).width + 32;
-      const ph = format === 'story' ? 36 : 30;
-      const px = pad + cardW - pw - 22;
-      const py = nextY + (songCardH - ph) / 2;
-      ctx.fillStyle = plat.color || theme.accent;
-      fillRoundRect(ctx, px, py, pw, ph, ph / 2);
-      ctx.fillStyle = plat.color ? plat.text : theme.bg;
-      ctx.textAlign = 'center';
-      ctx.fillText(pillLabel, px + pw / 2, py + (format === 'story' ? 8 : 6));
-      ctx.textAlign = 'left';
-
       nextY += songCardH + (format === 'story' ? 26 : 16);
     }
 
@@ -5060,60 +5224,136 @@
     try {
       const topic = getActiveTopic();
       const year = state.currentYear;
+      const format = document.getElementById('poster-format').value;
       const scope = document.getElementById('poster-scope').value;
       const monthIdx = Number(document.getElementById('poster-month-select').value || 0);
-
-      // Collect chronological keys to animate
       const yearData = (state.entries[topic.id] || {})[year] || {};
       const validIds = new Set(topic.options.map(o => o.id));
-      const filledKeys = Object.keys(yearData)
-        .filter(dk => {
-          const cols = (yearData[dk].colors || []).filter(cid => validIds.has(cid));
-          if (!cols.length) return false;
-          if (scope === 'month') return parseDateKey(dk).monthIndex === monthIdx;
-          return true;
-        })
-        .sort();
 
-      // Snapshot real entries temporarily and progressively reveal them on the poster canvas!
-      const realYearData = (state.entries[topic.id] || {})[year] || {};
-      if (!state.entries[topic.id]) state.entries[topic.id] = {};
+      // Pre-validate & pre-cache assets per scope so every frame renders flicker-free at 30fps!
+      let collageItems = [];
+      let collageImgMap = null;
+      let songImg = null;
+      let filledKeys = [];
+
+      if (scope === 'collage') {
+        // Lock the exact same grid order as the static collage so every cover pops cleanly into its final slot!
+        collageItems = collectShelfItems(topic, year).slice(0, format === 'story' ? 12 : 8);
+        if (!collageItems.length) {
+          showToast(`Log at least 1 ${topic.name} cover first to record a collage timelapse`);
+          return;
+        }
+        btn.textContent = 'Loading covers…';
+        collageImgMap = new Map();
+        await Promise.all(collageItems.map(async (it, i) => {
+          const cached = it.photoKey ? await PhotoVault.get(it.photoKey) : null;
+          const img = cached ? await loadDataUrlImage(cached) : await loadCanvasSafeImage(it.coverUrl || '');
+          collageImgMap.set(i, img);
+        }));
+      } else if (scope === 'partner') {
+        const partnerForPoster = getActivePartner() || state.partners.find(p => p.year === year) || state.partners[0] || null;
+        if (!partnerForPoster) {
+          showToast('Add a partner snapshot first to record a Partner timelapse');
+          return;
+        }
+        const keySet = new Set();
+        Object.keys(yearData).forEach(dk => {
+          if ((yearData[dk].colors || []).some(cid => validIds.has(cid))) keySet.add(dk);
+        });
+        Object.keys(partnerForPoster.days || {}).forEach(dk => {
+          if ((partnerForPoster.days[dk] || []).length) keySet.add(dk);
+        });
+        filledKeys = Array.from(keySet).sort();
+        if (!filledKeys.length) {
+          showToast('Log some days first to record a Partner timelapse');
+          return;
+        }
+      } else {
+        filledKeys = Object.keys(yearData)
+          .filter(dk => {
+            const cols = (yearData[dk].colors || []).filter(cid => validIds.has(cid));
+            if (!cols.length) return false;
+            if (scope === 'month') return parseDateKey(dk).monthIndex === monthIdx;
+            return true;
+          })
+          .sort();
+        if (!filledKeys.length) {
+          showToast(scope === 'month'
+            ? `Log at least 1 day in ${FULL_MONTHS[monthIdx]} to record a timelapse`
+            : 'Log at least 1 day first to record a timelapse');
+          return;
+        }
+        if (scope === 'month' && getMonthlySong(year, monthIdx)) {
+          const aKey = songArtKey(year, monthIdx);
+          const cachedArt = PhotoVault.keys.has(aKey) ? await PhotoVault.get(aKey) : null;
+          songImg = await loadDataUrlImage(cachedArt);
+        }
+      }
+
+      const revealKeyOrder = new Map();
+      filledKeys.forEach((dk, i) => revealKeyOrder.set(dk, i));
 
       const stream = canvas.captureStream(30);
       const chunks = [];
-      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4000000 });
+      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4500000 });
       recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
       const stoppedPromise = new Promise(res => { recorder.onstop = res; });
 
       recorder.start();
 
-      const paintFrames = Math.max(24, Math.min(72, filledKeys.length * 4 || 30));
-      const holdFrames = 24;
-      const totalFrames = paintFrames + holdFrames;
+      // Tailored pacing per scope for crisp ~3.2s - 4.2s social Reels/Stories!
+      const paintFrames = scope === 'collage'
+        ? Math.max(36, Math.min(84, collageItems.length * 8))
+        : (scope === 'month'
+          ? Math.max(36, Math.min(68, filledKeys.length * 3))
+          : Math.max(48, Math.min(78, Math.round(filledKeys.length * 0.45) + 32)));
+      const finaleFrames = (scope === 'partner' || (scope === 'month' && getMonthlySong(year, monthIdx))) ? 22 : 8;
+      const holdFrames = 28;
+      const totalFrames = paintFrames + finaleFrames + holdFrames;
 
       for (let f = 0; f <= totalFrames; f++) {
-        const progress = Math.min(1, f / paintFrames);
-        const revealCount = Math.round(progress * filledKeys.length);
-        const partial = {};
-        for (let i = 0; i < revealCount; i++) {
-          partial[filledKeys[i]] = realYearData[filledKeys[i]];
+        const paintProgress = Math.min(1, f / paintFrames);
+        const finaleProgress = f <= paintFrames ? 0 : Math.min(1, (f - paintFrames) / Math.max(1, finaleFrames));
+
+        let animState;
+        if (scope === 'collage') {
+          animState = {
+            collageItems,
+            collageImgMap,
+            revealItemsFloat: paintProgress * (collageItems.length + 1.15)
+          };
+        } else {
+          const maxFloat = filledKeys.length + 2.2;
+          const revealFloat = paintProgress * maxFloat;
+          const revealedCount = Math.min(filledKeys.length, Math.floor(revealFloat));
+          const latestKey = revealedCount > 0 ? filledKeys[revealedCount - 1] : filledKeys[0];
+          const latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
+          animState = {
+            revealKeyOrder,
+            revealFloat,
+            revealedCount,
+            currentMonthLabel: latestM ? `${latestM} ${year}` : String(year),
+            songImg,
+            songReveal: scope === 'month' ? finaleProgress : 1,
+            vibeReveal: scope === 'partner' ? finaleProgress : 1
+          };
         }
-        state.entries[topic.id][year] = partial;
-        await renderPosterCanvas();
+
+        await renderPosterCanvas(animState);
         btn.textContent = `Recording ${Math.round((f / totalFrames) * 100)}%`;
-        await new Promise(r => setTimeout(r, 42));
+        await new Promise(r => setTimeout(r, 34));
       }
 
-      // Restore full data immediately before stopping recorder
-      state.entries[topic.id][year] = realYearData;
-      await renderPosterCanvas();
+      // Render final crisp static frame before stopping recorder
+      await renderPosterCanvas(null);
       recorder.stop();
       await stoppedPromise;
 
       const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
       const blob = new Blob(chunks, { type: mimeType });
       const slug = topic.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      const fileName = `huelet-${year}-${slug}-timelapse.${ext}`;
+      const scopeSlug = scope === 'month' ? FULL_MONTHS[monthIdx].toLowerCase() : scope;
+      const fileName = `huelet-${year}-${slug}-${scopeSlug}-timelapse.${ext}`;
       const url = URL.createObjectURL(blob);
 
       // Show live looping video preview inside Poster Studio before saving/sharing!
@@ -5128,7 +5368,7 @@
       showToast('Timelapse preview ready!');
     } catch (err) {
       showToast('Could not render timelapse video');
-      await renderPosterCanvas();
+      await renderPosterCanvas(null);
     } finally {
       timelapseRecording = false;
       btn.disabled = false;
@@ -5138,7 +5378,6 @@
 
   document.getElementById('poster-timelapse-btn').onclick = exportTimelapseVideo;
   document.getElementById('poster-video-back-btn').onclick = clearTimelapsePreview;
-  document.getElementById('poster-video-download-btn').onclick = downloadTimelapseVideo;
   document.getElementById('poster-video-share-btn').onclick = async () => {
     if (!timelapsePreview) return;
     try {
