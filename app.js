@@ -196,6 +196,16 @@
     dbPromise: null,
     keys: new Set(),
     cache: new Map(),
+    maxCacheSize: 50,
+
+    cacheSet(key, val) {
+      if (this.cache.has(key)) this.cache.delete(key);
+      this.cache.set(key, val);
+      while (this.cache.size > this.maxCacheSize) {
+        const oldestKey = this.cache.keys().next().value;
+        this.cache.delete(oldestKey);
+      }
+    },
 
     open() {
       if (this.dbPromise) return this.dbPromise;
@@ -228,7 +238,11 @@
     },
 
     async get(key) {
-      if (this.cache.has(key)) return this.cache.get(key);
+      if (this.cache.has(key)) {
+        const hit = this.cache.get(key);
+        this.cacheSet(key, hit);
+        return hit;
+      }
       if (this.keys.size > 0 && !this.keys.has(key)) return null;
       const db = await this.open();
       if (!db) return null;
@@ -238,7 +252,7 @@
           const req = tx.objectStore(PHOTO_STORE).get(key);
           req.onsuccess = () => {
             const val = req.result || null;
-            if (val) this.cache.set(key, val);
+            if (val) this.cacheSet(key, val);
             resolve(val);
           };
           req.onerror = () => resolve(null);
@@ -255,7 +269,7 @@
           tx.objectStore(PHOTO_STORE).put(dataUrl, key);
           tx.oncomplete = () => {
             this.keys.add(key);
-            this.cache.set(key, dataUrl);
+            this.cacheSet(key, dataUrl);
             resolve(true);
           };
           tx.onerror = () => resolve(false);
@@ -804,8 +818,6 @@
         weekStart: 'sun',     // 'sun' | 'mon'
         defaultView: 'grid',  // 'grid' | 'month'
         haptics: true,
-        reminderEnabled: false,
-        reminderTime: '21:00',
         lastBackupAt: null
       },
       topics: [
@@ -846,8 +858,6 @@
     if (s.prefs.weekStart !== 'sun' && s.prefs.weekStart !== 'mon') s.prefs.weekStart = 'sun';
     if (s.prefs.defaultView !== 'grid' && s.prefs.defaultView !== 'month') s.prefs.defaultView = 'grid';
     if (typeof s.prefs.haptics !== 'boolean') s.prefs.haptics = true;
-    if (typeof s.prefs.reminderEnabled !== 'boolean') s.prefs.reminderEnabled = false;
-    if (typeof s.prefs.reminderTime !== 'string') s.prefs.reminderTime = '21:00';
     if (s.prefs.lastBackupAt !== null && typeof s.prefs.lastBackupAt !== 'number') s.prefs.lastBackupAt = null;
     if (!Array.isArray(s.partners)) s.partners = [];
     if (!s.entries || typeof s.entries !== 'object') s.entries = {};
@@ -890,7 +900,6 @@
   let lastPoppedColor = '';
   let activePartnerId = null;
   let deferredInstallPrompt = null;
-  let reminderDismissedSession = false;
   let hoverToken = 0;
 
   function saveState() {
@@ -919,19 +928,20 @@
 
   let activeUndoFn = null;
 
-  function showToast(msg, undoFn = null) {
+  function showToast(msg, undoFn = null, actionLabel = 'Undo') {
     const el = document.getElementById('toast');
     const msgEl = document.getElementById('toast-msg');
     const undoBtn = document.getElementById('toast-undo-btn');
     msgEl.textContent = msg;
     activeUndoFn = typeof undoFn === 'function' ? undoFn : null;
+    undoBtn.textContent = actionLabel || 'Undo';
     undoBtn.style.display = activeUndoFn ? 'inline-block' : 'none';
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.classList.remove('show');
       activeUndoFn = null;
-    }, activeUndoFn ? 6000 : 2500);
+    }, activeUndoFn ? 6500 : 2500);
   }
 
   document.getElementById('toast-undo-btn').onclick = async () => {
@@ -1021,6 +1031,13 @@
   }
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let swUpdatePrompted = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || swUpdatePrompted) return;
+      swUpdatePrompted = true;
+      showToast('New Huelet update ready', () => location.reload(), 'Refresh');
+    });
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
@@ -1082,10 +1099,11 @@
     const hasRelease = entry.releaseDate && entry.releaseDate.trim();
     const hasGrade = entry.grade && entry.grade.trim();
     const hasCoverUrl = entry.coverUrl && entry.coverUrl.trim();
+    const hasVaultPhoto = Boolean(entry.hasPhoto || PhotoVault.keys.has(photoKey(topicId, year, dateKey)));
     const cleanExtras = Array.isArray(entry.extras)
       ? entry.extras.filter(ex => ex && ((ex.title && ex.title.trim()) || ex.optId || ex.score || (ex.note && ex.note.trim()) || ex.coverUrl))
       : [];
-    if (!hasColors && !hasNote && !hasHighlight && !hasCreator && !hasRelease && !hasGrade && !hasCoverUrl && !cleanExtras.length) {
+    if (!hasColors && !hasNote && !hasHighlight && !hasCreator && !hasRelease && !hasGrade && !hasCoverUrl && !hasVaultPhoto && !cleanExtras.length) {
       delete state.entries[topicId][year][dateKey];
     } else {
       const clean = { colors: entry.colors || [], note: entry.note || '' };
@@ -1094,6 +1112,7 @@
       if (hasRelease) clean.releaseDate = entry.releaseDate.trim();
       if (hasGrade) clean.grade = entry.grade.trim();
       if (hasCoverUrl) clean.coverUrl = entry.coverUrl.trim();
+      if (hasVaultPhoto) clean.hasPhoto = true;
       if (cleanExtras.length) clean.extras = cleanExtras;
       state.entries[topicId][year][dateKey] = clean;
     }
@@ -1348,12 +1367,25 @@
         allKeys.push(key);
         const entry = yearData[key];
         const cols = entry && entry.colors ? entry.colors.filter(cid => validIds.has(cid)) : [];
-        if (cols.length > 0) {
+        const extrasList = (entry && Array.isArray(entry.extras)) ? entry.extras : [];
+        const extraOptIds = extrasList
+          .map(ex => {
+            if (!ex) return null;
+            if (ex.optId && validIds.has(ex.optId)) return ex.optId;
+            if (ex.score) {
+              const found = findOptionIdForScore(topic, ex.score);
+              return (found && validIds.has(found)) ? found : null;
+            }
+            return null;
+          })
+          .filter(Boolean);
+        if (cols.length > 0 || extraOptIds.length > 0) {
           totalLoggedDays++;
           monthlyCounts[m]++;
           weekdayCounts[new Date(year, m, d).getDay()]++;
           loggedSet.add(key);
           cols.forEach(cid => { counts[cid]++; });
+          extraOptIds.forEach(cid => { counts[cid]++; });
           run++;
           if (run > bestStreak) bestStreak = run;
         } else {
@@ -1427,7 +1459,7 @@
         const item = {
           driverTopic: driverTopic.name,
           driverLabel: opt.label,
-          driverColor: getOptionColor(other, opt),
+          driverColor: getOptionColor(driverTopic, opt),
           scaleTopic: scaleTopic.name,
           positiveLabel,
           withPos,
@@ -1455,6 +1487,13 @@
     Object.entries(yearData).forEach(([dk, e]) => {
       if ((e.note && e.note.trim()) || (e.highlight && e.highlight.trim())) noteCount++;
       if (e.coverUrl && e.coverUrl.trim()) coverSet.add(dk);
+      if (Array.isArray(e.extras)) {
+        e.extras.forEach(ex => {
+          if (!ex) return;
+          if ((ex.note && ex.note.trim()) || (ex.title && ex.title.trim())) noteCount++;
+          if (ex.coverUrl && ex.coverUrl.trim()) coverSet.add(`${dk}|${ex.id || ''}`);
+        });
+      }
     });
     const prefix = `${activeTopic.id}|${year}|`;
     PhotoVault.keys.forEach(k => { if (k.startsWith(prefix)) coverSet.add(k.slice(prefix.length)); });
@@ -2369,9 +2408,18 @@
           });
         };
         row.querySelector('.backlog-del-btn').onclick = async () => {
+          const snapshotItem = JSON.parse(JSON.stringify(it));
+          const bKey = backlogPhotoKey(topic.id, it.id);
+          const prevImg = PhotoVault.keys.has(bKey) ? await PhotoVault.get(bKey) : null;
           await removeBacklogItem(topic.id, it.id);
           render();
-          showToast(`Removed from ${meta.backlogLabel}`);
+          showToast(`Removed from ${meta.backlogLabel}`, async () => {
+            getTopicBacklog(topic.id).unshift(snapshotItem);
+            if (prevImg) await PhotoVault.put(bKey, prevImg);
+            saveState();
+            render();
+            showToast(`Restored to ${meta.backlogLabel}`);
+          });
         };
         bFrag.appendChild(row);
       });
@@ -2811,7 +2859,7 @@
         const avg = rated.length ? (rated.reduce((s, it) => s + it.rating, 0) / rated.length).toFixed(1) : '—';
         const fives = rated.filter(it => it.rating >= 5).length;
         const thirdVal = topic.mediaType === 'book' ? `${stats.bestStreak}d` : String(fives);
-        const thirdLbl = topic.mediaType === 'book' ? 'Read streak' : '5/5 Favorites';
+        const thirdLbl = topic.mediaType === 'book' ? 'Read streak' : 'Favorites';
         document.getElementById('kpi-grid').innerHTML = `
           <div class="kpi-box">
             <span class="kpi-val">${shelfItems.length}</span>
@@ -2843,9 +2891,49 @@
         `;
       }
 
+      // Year-over-Year Comparison Pill (auto-appears when previous year also has logs)
+      const yoySlot = document.getElementById('yoy-compare-slot');
+      if (yoySlot) {
+        const prevYr = state.currentYear - 1;
+        const prevStats = computeStats(topic, prevYr);
+        const prevShelf = isMedia ? collectShelfItems(topic, prevYr) : [];
+        const hasPrev = isMedia ? prevShelf.length > 0 : prevStats.totalLoggedDays > 0;
+        const hasCurr = isMedia ? shelfItems.length > 0 : stats.totalLoggedDays > 0;
+        if (hasPrev && hasCurr) {
+          let leftHtml = '';
+          let deltaText = '';
+          if (isMedia) {
+            const diff = shelfItems.length - prevShelf.length;
+            const prevRated = prevShelf.filter(it => it.rating !== null);
+            const currRated = shelfItems.filter(it => it.rating !== null);
+            const pAvg = prevRated.length ? (prevRated.reduce((s, it) => s + it.rating, 0) / prevRated.length).toFixed(1) : null;
+            const cAvg = currRated.length ? (currRated.reduce((s, it) => s + it.rating, 0) / currRated.length).toFixed(1) : null;
+            leftHtml = `<strong>${state.currentYear} vs ${prevYr}:</strong> ${shelfItems.length} vs ${prevShelf.length} ${meta.nounPlural.toLowerCase()}${cAvg && pAvg ? ` · ${cAvg}★ vs ${pAvg}★` : ''}`;
+            deltaText = diff > 0 ? `+${diff}` : (diff < 0 ? `${diff}` : 'Same');
+          } else if (isPositiveFirstScale(topic) && topic.options.length >= 2) {
+            const topOpt = topic.options[0];
+            const topLbl = topOpt.label.split(/[\/·]/)[0].trim();
+            const cRate = Math.round(((stats.counts[topOpt.id] || 0) / Math.max(1, stats.totalLoggedDays)) * 100);
+            const pRate = Math.round(((prevStats.counts[topOpt.id] || 0) / Math.max(1, prevStats.totalLoggedDays)) * 100);
+            const diffPct = cRate - pRate;
+            leftHtml = `<strong>${state.currentYear} vs ${prevYr}:</strong> ${cRate}% ${escapeHtml(topLbl)} (was ${pRate}%)`;
+            deltaText = diffPct > 0 ? `+${diffPct}%` : (diffPct < 0 ? `${diffPct}%` : 'Even');
+          } else {
+            const diffDays = stats.totalLoggedDays - prevStats.totalLoggedDays;
+            leftHtml = `<strong>${state.currentYear} vs ${prevYr}:</strong> ${pluralDays(stats.totalLoggedDays)} vs ${pluralDays(prevStats.totalLoggedDays)}`;
+            deltaText = diffDays > 0 ? `+${diffDays}d` : (diffDays < 0 ? `${diffDays}d` : 'Same');
+          }
+          yoySlot.innerHTML = `<div class="yoy-compare-pill"><span>${leftHtml}</span><span class="yoy-delta">${deltaText}</span></div>`;
+          yoySlot.style.display = 'block';
+        } else {
+          yoySlot.style.display = 'none';
+          yoySlot.innerHTML = '';
+        }
+      }
+
       const breakdown = document.getElementById('breakdown-list');
       breakdown.innerHTML = '';
-      const totalSelections = topic.multi
+      const totalSelections = (topic.multi || isMedia)
         ? Object.values(stats.counts).reduce((a, b) => a + b, 0)
         : stats.totalLoggedDays;
 
@@ -3820,8 +3908,8 @@
       modalDeletedExtraIds = [];
 
       if (!nonEmpty.length) {
-        setEntry(topic.id, year, dateKey, { colors: [], note: '', highlight: '', creator: '', releaseDate: '', grade: '', coverUrl: '', extras: [] });
         await PhotoVault.del(photoKey(topic.id, year, dateKey));
+        setEntry(topic.id, year, dateKey, { colors: [], note: '', highlight: '', creator: '', releaseDate: '', grade: '', coverUrl: '', hasPhoto: false, extras: [] });
       } else {
         const primary = nonEmpty[0];
         const extrasRaw = nonEmpty.slice(1);
@@ -3881,8 +3969,15 @@
         });
       }
     } else {
+      const pKey = photoKey(topic.id, year, dateKey);
+      if (modalPhotoDirty) {
+        if (modalPhotoDataUrl) await PhotoVault.put(pKey, modalPhotoDataUrl);
+        else await PhotoVault.del(pKey);
+      }
+
       savedColors = [...modalTempColors];
-      hasSavedAnyContent = Boolean(savedColors.length || document.getElementById('day-highlight').value.trim());
+      const hasPhotoNow = Boolean(modalPhotoDataUrl || PhotoVault.keys.has(pKey));
+      hasSavedAnyContent = Boolean(savedColors.length || document.getElementById('day-highlight').value.trim() || hasPhotoNow);
       setEntry(topic.id, year, dateKey, {
         colors: savedColors,
         highlight: document.getElementById('day-highlight').value,
@@ -3890,14 +3985,9 @@
         releaseDate: '',
         grade: '',
         note: document.getElementById('day-note').value,
-        coverUrl: modalCoverUrl
+        coverUrl: modalCoverUrl,
+        hasPhoto: hasPhotoNow
       });
-
-      const pKey = photoKey(topic.id, year, dateKey);
-      if (modalPhotoDirty) {
-        if (modalPhotoDataUrl) await PhotoVault.put(pKey, modalPhotoDataUrl);
-        else await PhotoVault.del(pKey);
-      }
     }
 
     let movedFromBacklog = false;
@@ -4011,8 +4101,8 @@
       }
     }
 
-    setEntry(topic.id, year, dateKey, { colors: [], note: '', highlight: '', creator: '', releaseDate: '', grade: '', coverUrl: '', extras: [] });
     await PhotoVault.del(pKey);
+    setEntry(topic.id, year, dateKey, { colors: [], note: '', highlight: '', creator: '', releaseDate: '', grade: '', coverUrl: '', hasPhoto: false, extras: [] });
     closeModal('day-modal');
     render();
 
@@ -4552,8 +4642,8 @@
 
     const isGlobal = memoriesScope === 'all';
     document.getElementById('memories-modal-title').textContent = isGlobal
-      ? 'Memories · All Topics & Years'
-      : `Memories · ${year} (${topic.name})`;
+      ? 'All Memories'
+      : `${year} · ${topic.name}`;
 
     const topicList = isGlobal ? state.topics : [topic];
     const candidates = [];
@@ -7979,11 +8069,21 @@
         showToast(activePartnerId ? `Comparing with ${p.name}` : 'Exited compare mode');
       };
       delBtn.onclick = () => {
-        if (activePartnerId === p.id) activePartnerId = null;
+        const snapshotPartner = JSON.parse(JSON.stringify(p));
+        const wasActive = activePartnerId === p.id;
+        if (wasActive) activePartnerId = null;
         state.partners = state.partners.filter(x => x.id !== p.id);
         saveState();
         renderSavedPartners();
         render();
+        showToast(`Removed ${p.name}'s snapshot`, () => {
+          state.partners.push(snapshotPartner);
+          if (wasActive) activePartnerId = snapshotPartner.id;
+          saveState();
+          renderSavedPartners();
+          render();
+          showToast(`Restored ${snapshotPartner.name}`);
+        });
       };
       list.appendChild(card);
     });
@@ -8591,12 +8691,46 @@
   // =========================================================
   let draftOptions = [];
 
+  function syncTopicReorderUI() {
+    const row = document.getElementById('topic-reorder-row');
+    if (!row) return;
+    if (!editingTopicId || state.topics.length <= 1) {
+      row.style.display = 'none';
+      return;
+    }
+    const idx = state.topics.findIndex(t => t.id === editingTopicId);
+    if (idx < 0) { row.style.display = 'none'; return; }
+    row.style.display = 'flex';
+    document.getElementById('topic-reorder-pos').textContent = `Tab position ${idx + 1} of ${state.topics.length}`;
+    document.getElementById('topic-move-left-btn').disabled = idx === 0;
+    document.getElementById('topic-move-right-btn').disabled = idx === state.topics.length - 1;
+  }
+
+  function moveEditingTopic(delta) {
+    if (!editingTopicId) return;
+    const idx = state.topics.findIndex(t => t.id === editingTopicId);
+    const nextIdx = idx + delta;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= state.topics.length) return;
+    const [moved] = state.topics.splice(idx, 1);
+    state.topics.splice(nextIdx, 0, moved);
+    saveState();
+    syncTopicReorderUI();
+    render();
+    hapticTap(6);
+  }
+
+  document.getElementById('topic-move-left-btn').onclick = () => moveEditingTopic(-1);
+  document.getElementById('topic-move-right-btn').onclick = () => moveEditingTopic(1);
+
   function openTopicModal(topicId) {
     editingTopicId = topicId;
     const isNew = !topicId;
     document.getElementById('topic-modal-title').textContent = isNew ? 'Create New Topic' : 'Edit Topic';
     document.getElementById('presets-section').style.display = isNew ? 'block' : 'none';
     document.getElementById('delete-topic-btn').style.display = (!isNew && state.topics.length > 1) ? 'block' : 'none';
+    const delConfirm = document.getElementById('topic-delete-confirm-card');
+    if (delConfirm) delConfirm.style.display = 'none';
+    syncTopicReorderUI();
 
     if (isNew) {
       document.getElementById('topic-name-input').value = '';
@@ -8705,19 +8839,36 @@
     showToast('Topic saved');
   };
 
-  document.getElementById('delete-topic-btn').onclick = async () => {
+  document.getElementById('delete-topic-btn').onclick = () => {
     if (!editingTopicId || state.topics.length <= 1) return;
     const t = state.topics.find(x => x.id === editingTopicId);
-    if (!confirm(`Delete "${t ? t.name : 'this topic'}" and all its logged days and cached covers?`)) return;
+    const card = document.getElementById('topic-delete-confirm-card');
+    const titleEl = document.getElementById('topic-delete-confirm-title');
+    if (titleEl) titleEl.textContent = `Delete "${t ? t.name : 'this topic'}"?`;
+    const willOpen = card.style.display === 'none';
+    card.style.display = willOpen ? 'block' : 'none';
+    if (willOpen) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  document.getElementById('topic-delete-cancel-btn').onclick = () => {
+    document.getElementById('topic-delete-confirm-card').style.display = 'none';
+  };
+
+  document.getElementById('topic-delete-confirm-btn').onclick = async () => {
+    if (!editingTopicId || state.topics.length <= 1) return;
     const delId = editingTopicId;
     state.topics = state.topics.filter(x => x.id !== delId);
     delete state.entries[delId];
+    if (state.goals) delete state.goals[delId];
+    if (state.backlog) delete state.backlog[delId];
     await PhotoVault.deleteByPrefix(delId + '|');
+    await PhotoVault.deleteByPrefix('backlog|' + delId + '|');
     state.activeTopicId = state.topics[0].id;
     quickPaintOptionId = null;
     shelfFilterOptId = 'all';
     activePartnerId = null;
     saveState();
+    document.getElementById('topic-delete-confirm-card').style.display = 'none';
     closeModal('topic-modal');
     render();
     showToast('Topic deleted');
@@ -8726,7 +8877,7 @@
   document.getElementById('edit-topic-btn').onclick = () => openTopicModal(getActiveTopic().id);
 
   // =========================================================
-  // YEAR NAV, SETTINGS, REMINDERS (.ics) & BACKUP
+  // YEAR NAV, SETTINGS & BACKUP
   // =========================================================
   document.getElementById('prev-year').onclick = () => { state.currentYear--; activePartnerId = null; saveState(); render(); };
   document.getElementById('next-year').onclick = () => { state.currentYear++; activePartnerId = null; saveState(); render(); };
@@ -8736,7 +8887,9 @@
     Object.values(state.entries || {}).forEach(byYear => {
       Object.values(byYear || {}).forEach(byDay => {
         Object.values(byDay || {}).forEach(entry => {
-          if (entry && ((entry.colors && entry.colors.length) || entry.note || entry.highlight)) total++;
+          if (!entry) return;
+          if ((entry.colors && entry.colors.length) || entry.note || entry.highlight || entry.coverUrl || entry.hasPhoto) total++;
+          if (Array.isArray(entry.extras)) total += entry.extras.length;
         });
       });
     });
@@ -8849,6 +9002,33 @@
     if (eraseCard) eraseCard.style.display = 'none';
   }
 
+  async function refreshStorageMeter() {
+    const wrap = document.getElementById('storage-meter-wrap');
+    const fill = document.getElementById('storage-meter-fill');
+    const meta = document.getElementById('storage-meter-meta');
+    if (!wrap || !fill || !meta) return;
+    try {
+      const rawJson = localStorage.getItem(STORAGE_KEY) || '';
+      const lsKB = Math.max(1, Math.round((rawJson.length * 2) / 1024));
+      const lsPct = Math.min(100, Math.round((lsKB / 5120) * 100));
+      let detail = `Journal: ${lsKB} KB (${lsPct}% of 5 MB)`;
+      let barPct = Math.max(4, lsPct);
+
+      if (navigator.storage && navigator.storage.estimate) {
+        const est = await navigator.storage.estimate();
+        if (est && typeof est.usage === 'number') {
+          const mb = (est.usage / (1024 * 1024)).toFixed(1);
+          detail += ` · Total offline vault: ${mb} MB`;
+        }
+      }
+      fill.style.width = `${barPct}%`;
+      meta.textContent = detail;
+      wrap.style.display = 'block';
+    } catch (e) {
+      wrap.style.display = 'none';
+    }
+  }
+
   document.getElementById('backup-btn').onclick = () => {
     clearRestorePreview();
     syncSettingsPreferencesUI();
@@ -8856,6 +9036,7 @@
       `${state.topics.length} topics · ${PhotoVault.keys.size} saved ${PhotoVault.keys.size === 1 ? 'cover/photo' : 'covers & photos'}`;
     refreshBackupStatusLine();
     refreshDeviceSettingsHints();
+    refreshStorageMeter();
     openModal('backup-modal');
   };
 
@@ -9024,7 +9205,22 @@
             if (!local.releaseDate && inEntry.releaseDate) { local.releaseDate = inEntry.releaseDate; changed = true; }
             if (!local.grade && inEntry.grade) { local.grade = inEntry.grade; changed = true; }
             if (!local.note && inEntry.note) { local.note = inEntry.note; changed = true; }
+            if (!local.coverUrl && inEntry.coverUrl) { local.coverUrl = inEntry.coverUrl; changed = true; }
             if (!local.hasPhoto && inEntry.hasPhoto) { local.hasPhoto = true; changed = true; }
+            if (Array.isArray(inEntry.extras) && inEntry.extras.length) {
+              if (!Array.isArray(local.extras)) local.extras = [];
+              const haveIds = new Set(local.extras.map(ex => ex && ex.id).filter(Boolean));
+              const haveTitles = new Set(local.extras.map(ex => (ex && ex.title || '').trim().toLowerCase()).filter(Boolean));
+              inEntry.extras.forEach(ex => {
+                if (!ex) return;
+                const exTitle = (ex.title || '').trim().toLowerCase();
+                if ((ex.id && haveIds.has(ex.id)) || (exTitle && haveTitles.has(exTitle))) return;
+                local.extras.push(ex);
+                if (ex.id) haveIds.add(ex.id);
+                if (exTitle) haveTitles.add(exTitle);
+                changed = true;
+              });
+            }
             if (changed) enrichedEntries++;
           }
         });
@@ -9080,9 +9276,12 @@
       const mappedPhotos = {};
       Object.entries(importedPhotos).forEach(([pk, dataUrl]) => {
         const parts = pk.split('|');
-        const remappedKey = (parts.length >= 3 && topicIdMap[parts[0]])
-          ? [topicIdMap[parts[0]], ...parts.slice(1)].join('|')
-          : pk;
+        let remappedKey = pk;
+        if (parts[0] === 'backlog' && parts.length >= 3 && topicIdMap[parts[1]]) {
+          remappedKey = ['backlog', topicIdMap[parts[1]], ...parts.slice(2)].join('|');
+        } else if (parts.length >= 3 && topicIdMap[parts[0]]) {
+          remappedKey = [topicIdMap[parts[0]], ...parts.slice(1)].join('|');
+        }
         if (!PhotoVault.keys.has(remappedKey)) mappedPhotos[remappedKey] = dataUrl;
       });
       if (Object.keys(mappedPhotos).length) await PhotoVault.bulkPut(mappedPhotos);
@@ -9171,8 +9370,14 @@
     document.body.classList.toggle('modal-open', anyOpen);
   }
 
+  const modalFocusStack = [];
+
   function openModal(id) {
-    document.getElementById(id).classList.add('open');
+    if (document.activeElement && document.activeElement instanceof HTMLElement) {
+      modalFocusStack.push({ id, el: document.activeElement });
+    }
+    const modalEl = document.getElementById(id);
+    modalEl.classList.add('open');
     syncBodyModalLock();
   }
   function closeModal(id) {
@@ -9189,6 +9394,15 @@
       return;
     }
     syncBodyModalLock();
+    for (let i = modalFocusStack.length - 1; i >= 0; i--) {
+      if (modalFocusStack[i].id === id) {
+        const prev = modalFocusStack.splice(i, 1)[0].el;
+        if (prev && document.contains(prev) && !document.querySelector('.modal-backdrop.open')) {
+          try { prev.focus({ preventScroll: true }); } catch (e) {}
+        }
+        break;
+      }
+    }
   }
 
   function openLightbox(src) {

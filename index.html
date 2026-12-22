@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=51" />
+  <link rel="stylesheet" href="./styles.css?v=52" />
 </head>
 <body>
   <div class="app-shell">
@@ -105,6 +105,7 @@
           <div id="insights-overview-pane">
             <div class="goal-card-wrap" id="goal-progress-wrap" style="display:none;"></div>
             <div class="kpi-grid" id="kpi-grid"></div>
+            <div id="yoy-compare-slot" style="display:none;"></div>
             <div class="breakdown-list" id="breakdown-list"></div>
             <div class="monthly-section">
               <div class="monthly-title">
@@ -350,7 +351,7 @@
         </div>
       </div>
 
-      <div class="btn-row">
+      <div class="btn-row day-footer-row">
         <button class="btn btn-danger" id="clear-day-btn">Clear Day</button>
         <button class="btn btn-secondary" id="day-share-review-btn" style="display:none;">Share Review</button>
         <button class="btn btn-primary" id="save-day-btn">Done</button>
@@ -625,7 +626,16 @@
       </div>
 
       <label class="field-label" for="topic-name-input">Topic Name</label>
-      <input type="text" id="topic-name-input" placeholder="e.g. Mood, Movies & TV, Books, Video Games" style="margin-bottom:10px;" />
+      <input type="text" id="topic-name-input" placeholder="e.g. Mood, Movies, Books, Games" style="margin-bottom:10px;" />
+
+      <!-- Topic Position Reorder (shown when editing an existing topic with 2+ topics) -->
+      <div class="topic-reorder-row" id="topic-reorder-row" style="display:none;">
+        <span class="topic-reorder-pos" id="topic-reorder-pos">Position 1 of 4</span>
+        <div class="topic-reorder-btns">
+          <button type="button" class="btn btn-secondary topic-move-btn" id="topic-move-left-btn" aria-label="Move topic left">← Earlier</button>
+          <button type="button" class="btn btn-secondary topic-move-btn" id="topic-move-right-btn" aria-label="Move topic right">Later →</button>
+        </div>
+      </div>
 
       <label class="field-label" for="topic-media-select">Media &amp; Cover Art Mode</label>
       <select id="topic-media-select" style="margin-bottom:12px;">
@@ -648,6 +658,16 @@
       <div class="btn-row">
         <button class="btn btn-danger" id="delete-topic-btn">Delete Topic</button>
         <button class="btn btn-primary" id="save-topic-btn">Save Topic</button>
+      </div>
+
+      <!-- Inline 2-Step Topic Delete Confirmation (replaces browser confirm dialog) -->
+      <div class="erase-confirm-card" id="topic-delete-confirm-card" style="display:none; margin-top:10px;">
+        <div class="erase-confirm-title" id="topic-delete-confirm-title">Delete this topic?</div>
+        <div class="erase-confirm-sub">This removes all logged days, goals, watchlist/backlog items, and saved covers for this topic.</div>
+        <div class="btn-row" style="margin-top:9px;">
+          <button type="button" class="btn btn-secondary" id="topic-delete-cancel-btn">Cancel</button>
+          <button type="button" class="btn btn-danger" id="topic-delete-confirm-btn">Yes, Delete</button>
+        </div>
       </div>
     </div>
   </div>
@@ -721,9 +741,15 @@
       <div class="settings-section-label">Backup &amp; Restore</div>
       <div class="settings-card">
         <div class="settings-backup-head">
-          <div>
+          <div style="width:100%;">
             <div class="settings-row-title" id="backup-status-line">Last backed up: Never</div>
             <div class="settings-row-sub" id="storage-summary">Stored locally on your device</div>
+            <div class="storage-meter-wrap" id="storage-meter-wrap" style="display:none;">
+              <div class="storage-meter-track">
+                <div class="storage-meter-fill" id="storage-meter-fill"></div>
+              </div>
+              <div class="storage-meter-meta" id="storage-meter-meta"></div>
+            </div>
           </div>
         </div>
 
@@ -737,7 +763,7 @@
           </label>
         </div>
 
-        <div class="btn-row" style="margin-top:11px;">
+        <div class="btn-row settings-backup-btns" style="margin-top:11px;">
           <button class="btn btn-primary" id="export-btn">Cloud Backup</button>
           <button class="btn btn-secondary" id="import-btn">Restore Backup</button>
         </div>
@@ -944,6 +970,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=51"></script>
+  <script src="./app.js?v=52"></script>
 </body>
 </html>
