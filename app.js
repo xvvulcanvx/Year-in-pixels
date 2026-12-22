@@ -2114,10 +2114,10 @@
       const coverSrc = covers[idx] || '';
       const extraCount = Array.isArray(entry.extras) ? entry.extras.length : 0;
       const rating = validIds.length ? getOptionRating(topic, validIds[0]) : null;
-      const hasRatedFrame = Boolean(coverSrc && rating !== null && validIds.length >= 1);
+      const hasHueFrame = Boolean(coverSrc && (validIds.length === 1 || (rating !== null && validIds.length >= 1)));
 
       let fgColor = 'var(--text)';
-      if (hasRatedFrame) {
+      if (hasHueFrame) {
         const gradeHex = getOptionColor(topic, optMap[validIds[0]]);
         tile.classList.add('filled', 'rated-frame');
         tile.style.setProperty('--mcal-hue', gradeHex);
