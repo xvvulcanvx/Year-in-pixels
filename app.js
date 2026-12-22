@@ -6312,6 +6312,7 @@
       cancelAnimationFrame(tlStylePreviewRaf);
       tlStylePreviewRaf = null;
     }
+    try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
     const badge = document.getElementById('tl-preview-badge');
     if (badge) badge.style.display = 'none';
   }
@@ -6400,6 +6401,11 @@
         const holdMs = 450;
         const totalMs = introMs + paintMs + holdMs;
         let frameIdx = 0;
+        let lastCollageHapticIdx = -1;
+        let lastCollageHapticTs = 0;
+        const hitThreshold = style === 'slam' ? (0.52 * 1.35)
+          : (style === 'flip' ? (0.50 * 1.35)
+            : (style === 'scrapbook' ? (0.82 * 1.35) : (0.45 * 1.35)));
 
         const completed = await runLoop(totalMs, async (elapsed) => {
           frameIdx++;
@@ -6421,6 +6427,21 @@
           const paintP = Math.min(1, (elapsed - introMs) / paintMs);
           const revealFloat = paintP * (pageItems.length + 1.35);
           const shownOnPage = Math.min(pageItems.length, Math.floor(revealFloat));
+
+          // Synchronized Android haptics per card beat during live preview
+          if (state.prefs.haptics && paintP < 1) {
+            const beatIdx = Math.min(pageItems.length - 1, Math.floor(revealFloat - hitThreshold));
+            if (beatIdx > lastCollageHapticIdx && (elapsed - lastCollageHapticTs) >= 95) {
+              lastCollageHapticIdx = beatIdx;
+              lastCollageHapticTs = elapsed;
+              const isFinal = beatIdx === pageItems.length - 1;
+              if (style === 'slam') hapticTap(isFinal ? [28, 35, 18] : 22);
+              else if (style === 'flip') hapticTap(7);
+              else if (style === 'scrapbook') hapticTap(9);
+              else if (style === 'wave') hapticTap(8);
+              else hapticTap(isFinal ? 12 : 7);
+            }
+          }
 
           const { shakeX, shakeY } = (style === 'slam' && paintP < 1)
             ? computeSlamThudShake(revealFloat, pageItems.length, frameIdx)
@@ -6514,6 +6535,9 @@
       const totalMs = introMs + paintMs + finaleMs + holdMs;
 
       let gridFrameIdx = 0;
+      let lastTierHapticIdx = -1;
+      let lastGridPulseBeat = -1;
+      const pulseBeats = style === 'flip' ? 10 : (style === 'scrapbook' ? 9 : (style === 'wave' ? 7 : 8));
       const completed = await runLoop(totalMs, async (elapsed) => {
         gridFrameIdx++;
         if (elapsed < introMs) {
@@ -6552,7 +6576,14 @@
           for (let ti = 0; ti <= curTierIdx; ti++) {
             const tm = slamTiers.tierMeta[ti];
             if (revealFloat > ti) slamRevealedOptIds.add(tm.optId);
-            if (revealFloat >= ti + 0.52) revealedCount = tm.cumulative;
+            if (revealFloat >= ti + 0.52) {
+              revealedCount = tm.cumulative;
+              if (state.prefs.haptics && ti > lastTierHapticIdx) {
+                lastTierHapticIdx = ti;
+                const isFinaleTier = ti === slamTiers.tierCount - 1;
+                hapticTap(isFinaleTier ? [32, 38, 22] : 24);
+              }
+            }
           }
           if (paintP < 1 && curTier) {
             activeSlamOptId = curTier.optId;
@@ -6567,6 +6598,16 @@
           revealedCount = Math.min(orderedKeys.length, Math.floor(revealFloat));
           const latestKey = revealedCount > 0 ? orderedKeys[revealedCount - 1] : orderedKeys[0];
           latestM = latestKey ? MONTHS_ABBR[parseDateKey(latestKey).monthIndex] : '';
+          if (state.prefs.haptics && paintP < 0.96) {
+            const beat = Math.floor(paintP * pulseBeats);
+            if (beat > lastGridPulseBeat) {
+              lastGridPulseBeat = beat;
+              if (style === 'flip') hapticTap(5);
+              else if (style === 'scrapbook') hapticTap(7);
+              else if (style === 'wave') hapticTap(10);
+              else hapticTap(beat === pulseBeats - 1 ? 13 : 6);
+            }
+          }
         }
 
         await renderPosterCanvas({
