@@ -1,9 +1,9 @@
-const CACHE_NAME = 'huelet-v40';
+const CACHE_NAME = 'huelet-v41';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=40',
-  './app.js?v=40',
+  './styles.css?v=41',
+  './app.js?v=41',
   './manifest.json',
   './icon-192.png',
   './icon-512.png'

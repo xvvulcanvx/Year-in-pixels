@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=40" />
+  <link rel="stylesheet" href="./styles.css?v=41" />
 </head>
 <body>
   <div class="app-shell">
@@ -272,6 +272,19 @@
       <p class="modal-sub" id="day-modal-sub">Choose a status for this day:</p>
       <div class="option-list" id="day-options"></div>
 
+      <!-- Huelet 1–5 Score Picker (Replaces vertical list on 5-scale Media Topics) -->
+      <div class="huelet-score-block" id="huelet-score-block" style="display:none;">
+        <div class="huelet-score-head">
+          <span class="field-label" style="margin:0;">Huelet Score (1–5)</span>
+          <span class="huelet-score-readout" id="huelet-score-readout">Tap 1–5</span>
+        </div>
+        <div class="huelet-score-picker" id="huelet-score-picker" role="radiogroup" aria-label="Huelet Score 1 to 5"></div>
+        <div class="huelet-score-axis">
+          <span>1 · Bad</span>
+          <span>5 · Best</span>
+        </div>
+      </div>
+
       <label class="field-label" for="day-highlight" id="day-highlight-label">Song of the Day (optional)</label>
       <div class="highlight-input-row">
         <input type="text" id="day-highlight" placeholder="e.g. Midnight City, or paste Spotify/Apple link..." />
@@ -287,22 +300,11 @@
         <input type="text" id="day-creator" placeholder="e.g. M83, Frank Ocean..." />
       </div>
 
-      <!-- Optional Release Date & Huelet Score 1-5 (Media Topics Only) -->
+      <!-- Optional Release Date (Media Topics Only) -->
       <div class="day-media-meta-wrap" id="day-media-meta-wrap" style="display:none;">
-        <div class="day-release-row">
+        <div class="day-release-row" style="margin-bottom:0;">
           <label class="field-label" for="day-release-date">Release Date (optional)</label>
           <input type="text" id="day-release-date" placeholder="e.g. May 17, 2024 or 2024" />
-        </div>
-        <div class="huelet-score-block">
-          <div class="huelet-score-head">
-            <span class="field-label" style="margin:0;">Huelet Score (1–5)</span>
-            <span class="huelet-score-readout" id="huelet-score-readout">Tap 1–5</span>
-          </div>
-          <div class="huelet-score-picker" id="huelet-score-picker" role="radiogroup" aria-label="Huelet Score 1 to 5"></div>
-          <div class="huelet-score-axis">
-            <span>1 · Bad</span>
-            <span>5 · Best</span>
-          </div>
         </div>
       </div>
 
@@ -895,6 +897,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=40"></script>
+  <script src="./app.js?v=41"></script>
 </body>
 </html>

@@ -2592,8 +2592,6 @@
       document.getElementById('goal-open-editor-btn').onclick = () => {
         goalEditorOpen = true;
         renderGoalCard(topic, shelfItems);
-        const inp = document.getElementById('goal-target-input');
-        if (inp) { inp.focus(); inp.select(); }
       };
       return;
     }
@@ -2616,6 +2614,11 @@
     }
 
     const defaultSuggest = topic.mediaType === 'book' ? 24 : (topic.mediaType === 'game' ? 12 : 30);
+    const presets = topic.mediaType === 'book'
+      ? [12, 24, 36, 52]
+      : (topic.mediaType === 'game' ? [6, 12, 20, 30] : [15, 30, 50, 100]);
+    const currentDraft = goal || defaultSuggest;
+
     wrap.innerHTML = `
       <div class="goal-card">
         <div class="goal-head">
@@ -2630,11 +2633,20 @@
           </div>
         ` : ''}
         ${goalEditorOpen ? `
-          <div class="goal-editor-row">
-            <input type="number" id="goal-target-input" min="1" max="999" value="${goal || defaultSuggest}" aria-label="Yearly goal target" />
-            <button type="button" class="btn btn-primary" id="goal-save-btn">Save</button>
-            ${goal > 0 ? `<button type="button" class="btn btn-danger" id="goal-clear-btn">Clear</button>` : ''}
-            <button type="button" class="btn btn-secondary" id="goal-cancel-btn">Cancel</button>
+          <div class="goal-editor-wrap">
+            <div class="goal-stepper-row">
+              <button type="button" class="goal-step-btn" id="goal-dec-btn" aria-label="Decrease goal">−</button>
+              <input type="text" inputmode="numeric" pattern="[0-9]*" class="goal-target-num" id="goal-target-input" value="${currentDraft}" aria-label="Yearly goal target" />
+              <button type="button" class="goal-step-btn" id="goal-inc-btn" aria-label="Increase goal">+</button>
+            </div>
+            <div class="goal-preset-chips" id="goal-preset-chips">
+              ${presets.map(p => `<button type="button" class="goal-preset-chip${currentDraft === p ? ' active' : ''}" data-preset="${p}">${p}</button>`).join('')}
+            </div>
+            <div class="goal-editor-actions">
+              <button type="button" class="btn btn-secondary" id="goal-cancel-btn">Cancel</button>
+              ${goal > 0 ? `<button type="button" class="btn btn-danger" id="goal-clear-btn">Clear</button>` : ''}
+              <button type="button" class="btn btn-primary" id="goal-save-btn">Save</button>
+            </div>
           </div>
         ` : ''}
       </div>
@@ -2645,14 +2657,51 @@
       editBtn.onclick = () => {
         goalEditorOpen = true;
         renderGoalCard(topic, shelfItems);
-        const inp = document.getElementById('goal-target-input');
-        if (inp) { inp.focus(); inp.select(); }
       };
     }
+    const inp = document.getElementById('goal-target-input');
+    const syncPresetHighlight = () => {
+      if (!inp) return;
+      const v = Math.round(Number(inp.value) || 0);
+      wrap.querySelectorAll('.goal-preset-chip').forEach(ch => {
+        ch.classList.toggle('active', Number(ch.dataset.preset) === v);
+      });
+    };
+    const decBtn = document.getElementById('goal-dec-btn');
+    const incBtn = document.getElementById('goal-inc-btn');
+    if (decBtn && inp) {
+      decBtn.onclick = () => {
+        const cur = Math.max(1, (Math.round(Number(inp.value) || 1) - 1));
+        inp.value = String(cur);
+        syncPresetHighlight();
+        hapticTap(6);
+      };
+    }
+    if (incBtn && inp) {
+      incBtn.onclick = () => {
+        const cur = Math.min(999, (Math.round(Number(inp.value) || 0) + 1));
+        inp.value = String(cur);
+        syncPresetHighlight();
+        hapticTap(6);
+      };
+    }
+    if (inp) {
+      inp.addEventListener('input', () => {
+        inp.value = inp.value.replace(/[^0-9]/g, '').slice(0, 3);
+        syncPresetHighlight();
+      });
+    }
+    wrap.querySelectorAll('.goal-preset-chip').forEach(ch => {
+      ch.onclick = () => {
+        if (inp) inp.value = ch.dataset.preset;
+        syncPresetHighlight();
+        hapticTap(6);
+      };
+    });
     const saveBtn = document.getElementById('goal-save-btn');
     if (saveBtn) {
       const doSave = () => {
-        const val = Number(document.getElementById('goal-target-input').value || 0);
+        const val = Number((inp && inp.value) || 0);
         if (val > 0) {
           setTopicGoal(topic.id, year, val);
           goalEditorOpen = false;
@@ -2663,9 +2712,11 @@
         }
       };
       saveBtn.onclick = doSave;
-      document.getElementById('goal-target-input').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); doSave(); }
-      });
+      if (inp) {
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); doSave(); }
+        });
+      }
     }
     const clearBtn = document.getElementById('goal-clear-btn');
     if (clearBtn) {
@@ -3144,6 +3195,10 @@
     return null;
   }
 
+  function usesHueletScorePicker(topic) {
+    return isMediaTopic(topic) && !topic.multi && Array.isArray(topic.options) && topic.options.length === 5;
+  }
+
   function renderHueletScorePicker(topic) {
     const picker = document.getElementById('huelet-score-picker');
     const readout = document.getElementById('huelet-score-readout');
@@ -3164,12 +3219,14 @@
       btn.onclick = () => {
         const nextScore = modalHueletScore === n ? null : n;
         modalHueletScore = nextScore;
-        if (nextScore !== null && topic && !topic.multi) {
-          const matchOptId = findOptionIdForScore(topic, nextScore);
-          if (matchOptId) {
-            modalTempColors = [matchOptId];
-            renderDayModalOptions(topic);
+        if (topic && !topic.multi) {
+          if (nextScore !== null) {
+            const matchOptId = findOptionIdForScore(topic, nextScore);
+            if (matchOptId) modalTempColors = [matchOptId];
+          } else {
+            modalTempColors = [];
           }
+          if (!usesHueletScorePicker(topic)) renderDayModalOptions(topic);
         }
         renderHueletScorePicker(topic);
         hapticTap(10);
@@ -3179,7 +3236,12 @@
     if (readout) {
       if (modalHueletScore) {
         const col = getHueletScoreColor(modalHueletScore);
-        readout.textContent = `${modalHueletScore}/5 · ${HUELET_SCORE_LABELS[modalHueletScore]}`;
+        const matchId = findOptionIdForScore(topic, modalHueletScore);
+        const matchOpt = matchId && topic ? topic.options.find(o => o.id === matchId) : null;
+        const niceLabel = matchOpt && matchOpt.label.includes('·')
+          ? matchOpt.label.split('·').pop().trim()
+          : HUELET_SCORE_LABELS[modalHueletScore];
+        readout.textContent = `${modalHueletScore}/5 · ${niceLabel}`;
         readout.style.color = col;
       } else {
         readout.textContent = state.prefs.colorblind ? 'Colorblind ramp · Tap 1–5' : 'Tap 1–5';
@@ -3217,9 +3279,22 @@
     const weekday = WEEKDAYS[new Date(year, monthIndex, day).getDay()];
 
     document.getElementById('day-modal-title').textContent = `${weekday}, ${MONTHS_ABBR[monthIndex]} ${day}, ${year}`;
-    document.getElementById('day-modal-sub').textContent = topic.multi
-      ? `${topic.name} · Tap to toggle dots for this day:`
-      : `${topic.name} · Choose a rating / status for this day:`;
+    const useHueletPicker = usesHueletScorePicker(topic);
+    const daySubEl = document.getElementById('day-modal-sub');
+    const dayOptsEl = document.getElementById('day-options');
+    const scoreBlockEl = document.getElementById('huelet-score-block');
+    if (useHueletPicker) {
+      daySubEl.style.display = 'none';
+      dayOptsEl.style.display = 'none';
+      scoreBlockEl.style.display = 'block';
+    } else {
+      daySubEl.style.display = 'block';
+      dayOptsEl.style.display = 'flex';
+      scoreBlockEl.style.display = 'none';
+      daySubEl.textContent = topic.multi
+        ? `${topic.name} · Tap to toggle dots for this day:`
+        : `${topic.name} · Choose a rating / status for this day:`;
+    }
 
     document.getElementById('day-highlight-label').textContent = meta.label;
     document.getElementById('day-highlight').placeholder = meta.placeholder;
@@ -3251,8 +3326,8 @@
     document.getElementById('day-release-date').value = (backlogPrefill && backlogPrefill.releaseDate) ? backlogPrefill.releaseDate : (entry.releaseDate || '');
     document.getElementById('day-note').value = (backlogPrefill && backlogPrefill.note && !entry.note) ? backlogPrefill.note : (entry.note || '');
 
-    renderDayModalOptions(topic);
-    if (isMedia) renderHueletScorePicker(topic);
+    if (useHueletPicker) renderHueletScorePicker(topic);
+    else renderDayModalOptions(topic);
     updateDayReviewCounter();
 
     modalPhotoDataUrl = (backlogPrefill && backlogPrefill.coverDataUrl) ? backlogPrefill.coverDataUrl : null;
@@ -5182,7 +5257,7 @@
       const bRatio = cw / ch;
       let sx = 0, sy = 0, sw = img.width, sh = img.height;
       if (iRatio > bRatio) { sw = img.height * bRatio; sx = (img.width - sw) / 2; }
-      else { sh = img.width / bRatio; sy = (img.height - sh) / 2; }
+      else { sh = img.width / bRatio; sy = Math.round((img.height - sh) * 0.14); }
       ctx.drawImage(img, sx, sy, sw, sh, cx, cy, cw, ch);
     } else {
       const ph = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch);
@@ -5303,7 +5378,7 @@
         const bRatio = W / H;
         let sx = 0, sy = 0, sw = img.width, sh = img.height;
         if (iRatio > bRatio) { sw = img.height * bRatio; sx = (img.width - sw) / 2; }
-        else { sh = img.width / bRatio; sy = (img.height - sh) / 2; }
+        else { sh = img.width / bRatio; sy = Math.round((img.height - sh) * 0.14); }
         ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
       } else {
         const bgGrad = ctx.createLinearGradient(0, 0, W, H);

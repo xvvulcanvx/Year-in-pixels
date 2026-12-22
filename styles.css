@@ -4256,21 +4256,90 @@ input[type="color"] {
 }
 .goal-foot strong { color: var(--text); }
 
-.goal-editor-row {
+.goal-editor-wrap {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
+.goal-stepper-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 7px;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
 }
-.goal-editor-row input {
-  width: 78px !important;
-  padding: 5px 8px !important;
-  font-size: 0.8rem !important;
+.goal-step-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.05rem;
   font-weight: 700;
-  text-align: center;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
 }
-.goal-editor-row .btn {
-  padding: 6px 10px;
+.goal-step-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.goal-step-btn:active { transform: scale(0.92); }
+.goal-target-num {
+  width: 72px !important;
+  padding: 6px 8px !important;
+  border-radius: 999px !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--text) !important;
+  font-size: 0.92rem !important;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.goal-target-num::-webkit-outer-spin-button,
+.goal-target-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.goal-preset-chips {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.goal-preset-chip {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.goal-preset-chip:hover { color: var(--text); border-color: var(--border-strong); }
+.goal-preset-chip.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.goal-editor-actions {
+  display: flex;
+  gap: 6px;
+}
+.goal-editor-actions .btn {
+  flex: 1;
+  padding: 6px 9px;
   font-size: 0.74rem;
 }
 
@@ -4475,6 +4544,7 @@ input[type="color"] {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 9px 10px;
+  margin-bottom: 12px;
 }
 .huelet-score-head {
   display: flex;
