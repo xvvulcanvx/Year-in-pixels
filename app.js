@@ -1157,10 +1157,11 @@
     const hasGrade = entry.grade && entry.grade.trim();
     const hasCoverUrl = entry.coverUrl && entry.coverUrl.trim();
     const hasVaultPhoto = Boolean(entry.hasPhoto || PhotoVault.keys.has(photoKey(topicId, year, dateKey)));
+    const isReading = entry.status === 'reading';
     const cleanExtras = Array.isArray(entry.extras)
-      ? entry.extras.filter(ex => ex && ((ex.title && ex.title.trim()) || ex.optId || ex.score || (ex.note && ex.note.trim()) || ex.coverUrl))
+      ? entry.extras.filter(ex => ex && ((ex.title && ex.title.trim()) || ex.optId || ex.score || ex.status === 'reading' || (ex.note && ex.note.trim()) || ex.coverUrl))
       : [];
-    if (!hasColors && !hasNote && !hasHighlight && !hasCreator && !hasRelease && !hasGrade && !hasCoverUrl && !hasVaultPhoto && !cleanExtras.length) {
+    if (!hasColors && !hasNote && !hasHighlight && !hasCreator && !hasRelease && !hasGrade && !hasCoverUrl && !hasVaultPhoto && !isReading && !cleanExtras.length) {
       delete state.entries[topicId][year][dateKey];
     } else {
       const clean = { colors: entry.colors || [], note: entry.note || '' };
@@ -1170,6 +1171,8 @@
       if (hasGrade) clean.grade = entry.grade.trim();
       if (hasCoverUrl) clean.coverUrl = entry.coverUrl.trim();
       if (hasVaultPhoto) clean.hasPhoto = true;
+      if (isReading) clean.status = 'reading';
+      if ('primaryOptId' in entry) clean.primaryOptId = entry.primaryOptId || '';
       if (cleanExtras.length) clean.extras = cleanExtras;
       state.entries[topicId][year][dateKey] = clean;
     }
@@ -1266,6 +1269,374 @@
     return Boolean(topic && topic.mediaType && topic.mediaType !== 'none');
   }
 
+  function isProgressMediaTopic(topic) {
+    return Boolean(topic && (topic.mediaType === 'book' || topic.mediaType === 'game'));
+  }
+
+  function getProgressCopy(topic) {
+    const isGame = topic && topic.mediaType === 'game';
+    return isGame
+      ? {
+          activeLabel: 'Currently Playing',
+          shortStatus: 'Playing',
+          verbToday: '+ Played Today',
+          verbDone: '✓ Played',
+          finishBtn: 'Finish',
+          startBtn: 'Start Playing',
+          noteLabel: 'Session Note (optional)',
+          hint: 'In progress — no score or review needed yet. Rate it when you finish!'
+        }
+      : {
+          activeLabel: 'Currently Reading',
+          shortStatus: 'Reading',
+          verbToday: '+ Read Today',
+          verbDone: '✓ Read',
+          finishBtn: 'Finish',
+          startBtn: 'Start Reading',
+          noteLabel: 'Reading Note (optional)',
+          hint: 'In progress — no score or review needed yet. Rate it when you finish!'
+        };
+  }
+
+  function parseHexRgb(hex) {
+    let s = String(hex || '').trim().replace(/^#/, '');
+    if (s.length === 3) s = s.split('').map(c => c + c).join('');
+    if (!/^[0-9a-f]{6}$/i.test(s)) return null;
+    const n = parseInt(s, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function blendHex(hexA, hexB, weightA = 0.45) {
+    const a = parseHexRgb(hexA);
+    const b = parseHexRgb(hexB);
+    if (!a || !b) return hexA || hexB || '#888888';
+    const w = Math.max(0, Math.min(1, weightA));
+    const r = Math.round(a[0] * w + b[0] * (1 - w));
+    const g = Math.round(a[1] * w + b[1] * (1 - w));
+    const bl = Math.round(a[2] * w + b[2] * (1 - w));
+    return '#' + [r, g, bl].map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+
+  function getSoftReadingColor(baseHex, theme) {
+    const t = theme || getActiveTheme();
+    return blendHex(baseHex, t.empty || '#ece7ea', 0.44);
+  }
+
+  function getInProgressColor(theme) {
+    const t = theme || getActiveTheme();
+    return blendHex(t.accent || '#a85a73', t.empty || '#ece7ea', 0.28);
+  }
+
+  function getPrimaryOptId(topic, entry, optionMap) {
+    if (!entry) return null;
+    if ('primaryOptId' in entry) {
+      const pid = entry.primaryOptId;
+      return (pid && optionMap[pid]) ? pid : null;
+    }
+    const cols = entry.colors || [];
+    for (let i = 0; i < cols.length; i++) {
+      if (optionMap[cols[i]]) return cols[i];
+    }
+    return null;
+  }
+
+  function resolveDayVisualAtoms(topic, entry, optionMap, theme) {
+    if (!entry) return [];
+    const t = theme || getActiveTheme();
+    if (!isProgressMediaTopic(topic)) {
+      return (entry.colors || [])
+        .filter(cid => optionMap[cid])
+        .map(cid => ({ color: optionMap[cid], baseColor: optionMap[cid], tone: 'full', optId: cid, title: entry.highlight || '' }));
+    }
+    const atoms = [];
+    const pOptId = getPrimaryOptId(topic, entry, optionMap);
+    const pReading = entry.status === 'reading';
+    if (pReading) {
+      if (pOptId) {
+        atoms.push({
+          color: getSoftReadingColor(optionMap[pOptId], t),
+          baseColor: optionMap[pOptId],
+          tone: 'soft',
+          optId: pOptId,
+          title: entry.highlight || ''
+        });
+      } else {
+        atoms.push({
+          color: getInProgressColor(t),
+          baseColor: t.accent,
+          tone: 'progress',
+          optId: null,
+          title: entry.highlight || ''
+        });
+      }
+    } else if (pOptId) {
+      atoms.push({
+        color: optionMap[pOptId],
+        baseColor: optionMap[pOptId],
+        tone: 'full',
+        optId: pOptId,
+        title: entry.highlight || ''
+      });
+    }
+
+    if (Array.isArray(entry.extras) && entry.extras.length) {
+      entry.extras.forEach(ex => {
+        if (!ex) return;
+        const exOptId = (ex.optId && optionMap[ex.optId])
+          ? ex.optId
+          : (ex.score ? findOptionIdForScore(topic, ex.score) : null);
+        const validExOpt = (exOptId && optionMap[exOptId]) ? exOptId : null;
+        if (ex.status === 'reading') {
+          if (validExOpt) {
+            atoms.push({
+              color: getSoftReadingColor(optionMap[validExOpt], t),
+              baseColor: optionMap[validExOpt],
+              tone: 'soft',
+              optId: validExOpt,
+              title: ex.title || ''
+            });
+          } else {
+            atoms.push({
+              color: getInProgressColor(t),
+              baseColor: t.accent,
+              tone: 'progress',
+              optId: null,
+              title: ex.title || ''
+            });
+          }
+        } else if (validExOpt) {
+          atoms.push({
+            color: optionMap[validExOpt],
+            baseColor: optionMap[validExOpt],
+            tone: 'full',
+            optId: validExOpt,
+            title: ex.title || ''
+          });
+        }
+      });
+    }
+    return atoms;
+  }
+
+  function syncEntryColorsFromSlots(topic, entry) {
+    const validIds = new Set(topic.options.map(o => o.id));
+    const cols = [];
+    const pOpt = ('primaryOptId' in entry)
+      ? (validIds.has(entry.primaryOptId) ? entry.primaryOptId : null)
+      : ((entry.colors || []).find(c => validIds.has(c)) || null);
+    if (pOpt) cols.push(pOpt);
+    if (Array.isArray(entry.extras)) {
+      entry.extras.forEach(ex => {
+        if (!ex) return;
+        const eOpt = (ex.optId && validIds.has(ex.optId))
+          ? ex.optId
+          : (ex.score ? findOptionIdForScore(topic, ex.score) : null);
+        if (eOpt && validIds.has(eOpt)) cols.push(eOpt);
+      });
+    }
+    entry.colors = cols;
+  }
+
+  function collectActiveProgressRuns(topic) {
+    if (!isProgressMediaTopic(topic)) return [];
+    const byYear = state.entries[topic.id] || {};
+    const optMap = {};
+    topic.options.forEach(o => { optMap[o.id] = o; });
+    const now = new Date();
+    const todayYear = now.getFullYear();
+    const todayKey = formatDateKey(now.getMonth(), now.getDate());
+    const runsMap = new Map();
+
+    const years = Object.keys(byYear).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+    years.forEach(yr => {
+      const yearData = byYear[yr] || {};
+      const keys = Object.keys(yearData).sort();
+      keys.forEach(dk => {
+        const e = yearData[dk];
+        if (!e) return;
+
+        const considerSlot = (title, creator, releaseDate, coverUrl, pKey, status, optId, score, extraId) => {
+          const cleanTitle = (title || '').trim();
+          if (!cleanTitle || status !== 'reading' || optId || score) return;
+          const norm = cleanTitle.toLowerCase();
+          const hasVault = pKey && PhotoVault.keys.has(pKey);
+          const isToday = yr === todayYear && dk === todayKey;
+          const existing = runsMap.get(norm);
+          if (existing) {
+            existing.daysCount++;
+            existing.latestYear = yr;
+            existing.latestDateKey = dk;
+            if (creator) existing.creator = creator;
+            if (releaseDate) existing.releaseDate = releaseDate;
+            if (hasVault) existing.photoKey = pKey;
+            if (coverUrl) existing.coverUrl = coverUrl;
+            if (isToday) {
+              existing.loggedToday = true;
+              existing.todayExtraId = extraId || null;
+            }
+          } else {
+            runsMap.set(norm, {
+              title: cleanTitle,
+              normTitle: norm,
+              creator: (creator || '').trim(),
+              releaseDate: (releaseDate || '').trim(),
+              coverUrl: (coverUrl || '').trim(),
+              photoKey: hasVault ? pKey : null,
+              firstYear: yr,
+              firstDateKey: dk,
+              latestYear: yr,
+              latestDateKey: dk,
+              daysCount: 1,
+              loggedToday: isToday,
+              todayExtraId: isToday ? (extraId || null) : null
+            });
+          }
+        };
+
+        const pOptId = getPrimaryOptId(topic, e, optMap);
+        const pScore = parseHueletScore(e.grade, null);
+        considerSlot(e.highlight, e.creator, e.releaseDate, e.coverUrl, photoKey(topic.id, yr, dk), e.status, pOptId, pScore, null);
+
+        if (Array.isArray(e.extras)) {
+          e.extras.forEach(ex => {
+            if (!ex) return;
+            const exOptId = (ex.optId && optMap[ex.optId]) ? ex.optId : null;
+            const exScore = ex.score || parseHueletScore(ex.grade, null);
+            considerSlot(ex.title, ex.creator, ex.releaseDate, ex.coverUrl, extraPhotoKey(topic.id, yr, dk, ex.id), ex.status, exOptId, exScore, ex.id);
+          });
+        }
+      });
+    });
+
+    return Array.from(runsMap.values()).sort((a, b) =>
+      (b.latestYear - a.latestYear) || b.latestDateKey.localeCompare(a.latestDateKey)
+    );
+  }
+
+  async function logProgressSessionForDate(topic, run, year, monthIndex, day, coverDataUrlOverride = null) {
+    const dk = formatDateKey(monthIndex, day);
+    const entry = getEntry(topic.id, year, dk);
+    const normTarget = (run.title || '').trim().toLowerCase();
+    const optMap = {};
+    topic.options.forEach(o => { optMap[o.id] = o; });
+
+    // Prevent duplicate entry of the exact same title on the same day
+    if ((entry.highlight || '').trim().toLowerCase() === normTarget) return { duplicate: true, extraId: null };
+    if (Array.isArray(entry.extras)) {
+      const dupEx = entry.extras.find(ex => ex && (ex.title || '').trim().toLowerCase() === normTarget);
+      if (dupEx) return { duplicate: true, extraId: dupEx.id };
+    }
+
+    const coverDataUrl = coverDataUrlOverride
+      || (run.photoKey && PhotoVault.keys.has(run.photoKey) ? await PhotoVault.get(run.photoKey) : null);
+
+    const hasPrimaryContent = Boolean(
+      (entry.highlight && entry.highlight.trim())
+      || (entry.colors && entry.colors.length)
+      || entry.status === 'reading'
+      || (entry.note && entry.note.trim())
+      || entry.coverUrl
+      || PhotoVault.keys.has(photoKey(topic.id, year, dk))
+    );
+
+    if (!hasPrimaryContent) {
+      if (coverDataUrl) await PhotoVault.put(photoKey(topic.id, year, dk), coverDataUrl);
+      setEntry(topic.id, year, dk, {
+        colors: [],
+        primaryOptId: '',
+        status: 'reading',
+        highlight: run.title,
+        creator: run.creator || '',
+        releaseDate: run.releaseDate || '',
+        grade: '',
+        note: '',
+        coverUrl: run.coverUrl || '',
+        hasPhoto: Boolean(coverDataUrl),
+        extras: Array.isArray(entry.extras) ? entry.extras : []
+      });
+      return { duplicate: false, extraId: null };
+    }
+
+    const newExtraId = 'ex_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+    const nextExtras = Array.isArray(entry.extras) ? entry.extras.slice() : [];
+    nextExtras.push({
+      id: newExtraId,
+      title: run.title,
+      creator: run.creator || '',
+      releaseDate: run.releaseDate || '',
+      score: null,
+      optId: '',
+      status: 'reading',
+      note: '',
+      coverUrl: run.coverUrl || ''
+    });
+    if (coverDataUrl) await PhotoVault.put(extraPhotoKey(topic.id, year, dk, newExtraId), coverDataUrl);
+    const pOpt = getPrimaryOptId(topic, entry, optMap);
+    const updated = {
+      ...entry,
+      primaryOptId: pOpt || '',
+      extras: nextExtras
+    };
+    syncEntryColorsFromSlots(topic, updated);
+    setEntry(topic.id, year, dk, updated);
+    return { duplicate: false, extraId: newExtraId };
+  }
+
+  function retroFillProgressSessions(topic, title, optId, score, finishYear, finishDateKey) {
+    if (!isProgressMediaTopic(topic)) return 0;
+    const normTitle = (title || '').trim().toLowerCase();
+    if (!normTitle || !optId) return 0;
+    const byYear = state.entries[topic.id];
+    if (!byYear) return 0;
+
+    const fp = parseDateKey(finishDateKey);
+    const finishMs = new Date(finishYear, fp.monthIndex, fp.day).getTime();
+    const minMs = finishMs - 365 * 86400000;
+    const scoreStr = score ? `${score}/5` : '';
+    let updatedCount = 0;
+
+    [finishYear - 1, finishYear].forEach(yr => {
+      const yearData = byYear[yr];
+      if (!yearData) return;
+      Object.keys(yearData).forEach(dk => {
+        const dp = parseDateKey(dk);
+        const dtMs = new Date(yr, dp.monthIndex, dp.day).getTime();
+        if (dtMs > finishMs || dtMs < minMs) return;
+        const isSameDay = (yr === finishYear && dk === finishDateKey);
+        if (isSameDay) return;
+        const entry = yearData[dk];
+        if (!entry) return;
+        let touched = false;
+
+        if (entry.status === 'reading' && (entry.highlight || '').trim().toLowerCase() === normTitle) {
+          entry.primaryOptId = optId;
+          if (scoreStr) entry.grade = scoreStr;
+          touched = true;
+          updatedCount++;
+        }
+
+        if (Array.isArray(entry.extras)) {
+          entry.extras.forEach(ex => {
+            if (!ex) return;
+            if (ex.status === 'reading' && (ex.title || '').trim().toLowerCase() === normTitle) {
+              ex.optId = optId;
+              ex.score = score || null;
+              touched = true;
+              updatedCount++;
+            }
+          });
+        }
+
+        if (touched) {
+          syncEntryColorsFromSlots(topic, entry);
+        }
+      });
+    });
+
+    if (updatedCount > 0) saveState();
+    return updatedCount;
+  }
+
   function getOptionRating(topic, optId) {
     if (!topic || !optId) return null;
     const idx = topic.options.findIndex(o => o.id === optId);
@@ -1291,32 +1662,65 @@
     return Math.round(Math.abs(db - da) / 86400000);
   }
 
-  // Only merge identical titles when logged within 5 days of each other (so daily Book reading groups into "4d",
-  // while rewatching a Movie months later stays 2 distinct diary entries).
+  // Group multi-day reading/playing runs into 1 finished item on Shelf & Goals,
+  // while keeping rewatches/rereads separated cleanly. Active unrated "reading" runs stay in Currently Reading.
   function collectShelfItems(topic, year) {
     const yearData = (state.entries[topic.id] || {})[year] || {};
     const optMap = {};
     topic.options.forEach(o => { optMap[o.id] = o; });
+    const isProgress = isProgressMediaTopic(topic);
 
     const keys = Object.keys(yearData).sort();
     const groups = [];
     const lastByTitle = new Map();
 
+    // For books/games, also check prior year tail (e.g. started Dec 26, finished Jan 10)
+    const prevYearSessionMeta = new Map();
+    if (isProgress) {
+      const prevData = (state.entries[topic.id] || {})[year - 1] || {};
+      Object.keys(prevData).sort().forEach(dk => {
+        const e = prevData[dk];
+        if (!e) return;
+        const addPrev = (title, status, optId, score) => {
+          const norm = (title || '').trim().toLowerCase();
+          if (!norm || status !== 'reading' || (!optId && !score)) return;
+          const prev = prevYearSessionMeta.get(norm) || { count: 0, firstKey: dk };
+          prev.count++;
+          prevYearSessionMeta.set(norm, prev);
+        };
+        const pOpt = getPrimaryOptId(topic, e, optMap);
+        addPrev(e.highlight, e.status, pOpt, parseHueletScore(e.grade, null));
+        if (Array.isArray(e.extras)) {
+          e.extras.forEach(ex => {
+            if (!ex) return;
+            const exOpt = (ex.optId && optMap[ex.optId]) ? ex.optId : null;
+            addPrev(ex.title, ex.status, exOpt, ex.score || parseHueletScore(ex.grade, null));
+          });
+        }
+      });
+    }
+
     keys.forEach(dk => {
       const e = yearData[dk];
-      const validCols = (e.colors || []).filter(cid => optMap[cid]);
       const pKey = photoKey(topic.id, year, dk);
       const hasVault = PhotoVault.keys.has(pKey);
-      const hasAnything = validCols.length > 0 || (e.highlight && e.highlight.trim()) || (e.note && e.note.trim()) || hasVault || e.coverUrl;
+      const primaryOptId = getPrimaryOptId(topic, e, optMap);
+      const primaryOpt = primaryOptId ? optMap[primaryOptId] : null;
+      const primaryRating = getOptionRating(topic, primaryOptId);
+      const primaryIsActiveReading = isProgress && e.status === 'reading' && !primaryOptId && !parseHueletScore(e.grade, null);
+      const hasAnything = !primaryIsActiveReading && (Boolean(primaryOptId) || (e.highlight && e.highlight.trim()) || (e.note && e.note.trim()) || hasVault || e.coverUrl);
 
       const pushShelfRecord = (rec) => {
         const title = (rec.title || '').trim();
         const normTitle = title ? title.toLowerCase() : '';
         const prevGroup = normTitle ? lastByTitle.get(normTitle) : null;
-        if (prevGroup && daysBetweenKeys(year, prevGroup.latestDateKey, dk) <= 5 && prevGroup.latestDateKey !== dk) {
+        const maxGap = (isProgress && (rec.isReadingSession || (prevGroup && prevGroup.hasReadingSessions))) ? 180 : 5;
+        if (prevGroup && daysBetweenKeys(year, prevGroup.latestDateKey, dk) <= maxGap && prevGroup.latestDateKey !== dk) {
           prevGroup.daysCount++;
           prevGroup.latestDateKey = dk;
           prevGroup.extraId = rec.extraId || null;
+          if (rec.isReadingSession) prevGroup.hasReadingSessions = true;
+          else prevGroup.hasFinishedDay = true;
           if (rec.opt) { prevGroup.optId = rec.optId; prevGroup.opt = rec.opt; prevGroup.rating = rec.rating; }
           if (rec.creator) prevGroup.creator = rec.creator;
           if (rec.releaseDate) prevGroup.releaseDate = rec.releaseDate;
@@ -1325,6 +1729,8 @@
           if (rec.photoKey) prevGroup.photoKey = rec.photoKey;
           if (rec.coverUrl) prevGroup.coverUrl = rec.coverUrl;
         } else {
+          const carryPrev = (isProgress && normTitle && prevYearSessionMeta.has(normTitle)) ? prevYearSessionMeta.get(normTitle) : null;
+          if (carryPrev) prevYearSessionMeta.delete(normTitle);
           const item = {
             title: title || `${MONTHS_ABBR[parseDateKey(dk).monthIndex]} ${parseDateKey(dk).day}`,
             hasExplicitTitle: Boolean(title),
@@ -1335,7 +1741,9 @@
             note: rec.note || '',
             firstDateKey: dk,
             latestDateKey: dk,
-            daysCount: 1,
+            daysCount: 1 + (carryPrev ? carryPrev.count : 0),
+            hasReadingSessions: Boolean(rec.isReadingSession || carryPrev),
+            hasFinishedDay: !rec.isReadingSession,
             optId: rec.optId || null,
             opt: rec.opt || null,
             rating: rec.rating,
@@ -1348,8 +1756,6 @@
       };
 
       if (hasAnything) {
-        const primaryOptId = validCols[0] || null;
-        const primaryOpt = primaryOptId ? optMap[primaryOptId] : null;
         pushShelfRecord({
           title: (e.highlight || '').trim(),
           extraId: null,
@@ -1357,9 +1763,10 @@
           releaseDate: (e.releaseDate || '').trim(),
           grade: (e.grade || '').trim(),
           note: (e.note || '').trim(),
+          isReadingSession: isProgress && e.status === 'reading',
           optId: primaryOptId,
           opt: primaryOpt,
-          rating: getOptionRating(topic, primaryOptId),
+          rating: primaryRating,
           photoKey: hasVault ? pKey : null,
           coverUrl: e.coverUrl || ''
         });
@@ -1370,6 +1777,8 @@
           if (!ex) return;
           const exOptId = (ex.optId && optMap[ex.optId]) ? ex.optId : (ex.score ? findOptionIdForScore(topic, ex.score) : null);
           const exOpt = exOptId ? optMap[exOptId] : null;
+          const exIsActiveReading = isProgress && ex.status === 'reading' && !exOptId && !ex.score;
+          if (exIsActiveReading) return;
           const exPKey = extraPhotoKey(topic.id, year, dk, ex.id);
           const hasExVault = PhotoVault.keys.has(exPKey);
           pushShelfRecord({
@@ -1379,6 +1788,7 @@
             releaseDate: (ex.releaseDate || '').trim(),
             grade: ex.score ? `${ex.score}/5` : (ex.grade || ''),
             note: (ex.note || '').trim(),
+            isReadingSession: isProgress && ex.status === 'reading',
             optId: exOptId,
             opt: exOpt,
             rating: ex.score || getOptionRating(topic, exOptId),
@@ -1417,14 +1827,45 @@
     let run = 0;
     const allKeys = [];
 
+    const isProgress = isProgressMediaTopic(topic);
+    const optMap = {};
+    topic.options.forEach(o => { optMap[o.id] = o; });
+
     for (let m = 0; m < 12; m++) {
       for (let d = 1; d <= 31; d++) {
         if (!isValidDate(year, m, d)) continue;
         const key = formatDateKey(m, d);
         allKeys.push(key);
         const entry = yearData[key];
-        const cols = entry && entry.colors ? entry.colors.filter(cid => validIds.has(cid)) : [];
         const extrasList = (entry && Array.isArray(entry.extras)) ? entry.extras : [];
+
+        if (isProgress) {
+          const pOpt = getPrimaryOptId(topic, entry, optMap);
+          const pReading = Boolean(entry && entry.status === 'reading');
+          const hasAnyActivity = Boolean(
+            pOpt || pReading || extrasList.some(ex => ex && (ex.status === 'reading' || (ex.optId && validIds.has(ex.optId)) || ex.score))
+          );
+          if (hasAnyActivity) {
+            totalLoggedDays++;
+            monthlyCounts[m]++;
+            weekdayCounts[new Date(year, m, d).getDay()]++;
+            loggedSet.add(key);
+            // Only finished ratings tally into the 1–5 rating breakdown (so a 15-day book counts once, not 15×)
+            if (pOpt && !pReading) counts[pOpt]++;
+            extrasList.forEach(ex => {
+              if (!ex || ex.status === 'reading') return;
+              const exOpt = (ex.optId && validIds.has(ex.optId)) ? ex.optId : (ex.score ? findOptionIdForScore(topic, ex.score) : null);
+              if (exOpt && validIds.has(exOpt)) counts[exOpt]++;
+            });
+            run++;
+            if (run > bestStreak) bestStreak = run;
+          } else {
+            run = 0;
+          }
+          continue;
+        }
+
+        const cols = entry && entry.colors ? entry.colors.filter(cid => validIds.has(cid)) : [];
         const extraOptIds = extrasList
           .map(ex => {
             if (!ex) return null;
@@ -1718,11 +2159,15 @@
     const todayKey = formatDateKey(now.getMonth(), now.getDate());
     const todayEntry = getEntry(topic.id, now.getFullYear(), todayKey);
     const validTodayColors = (todayEntry.colors || []).filter(cid => topic.options.some(o => o.id === cid));
+    const todayHasProgress = isProgressMediaTopic(topic) && (
+      todayEntry.status === 'reading' ||
+      (Array.isArray(todayEntry.extras) && todayEntry.extras.some(ex => ex && ex.status === 'reading'))
+    );
     const todayDot = document.getElementById('today-cta-dot');
     const todayLabel = document.getElementById('today-cta-label');
-    if (validTodayColors.length > 0) {
-      const opt = topic.options.find(o => o.id === validTodayColors[0]);
-      todayDot.style.background = opt ? getOptionColor(topic, opt) : 'currentColor';
+    if (validTodayColors.length > 0 || todayHasProgress) {
+      const opt = validTodayColors.length ? topic.options.find(o => o.id === validTodayColors[0]) : null;
+      todayDot.style.background = opt ? getOptionColor(topic, opt) : 'var(--accent)';
       todayDot.style.opacity = '1';
       todayDot.style.boxShadow = '0 0 0 1.5px var(--accent-text)';
       todayLabel.textContent = 'Today ✓';
@@ -1769,6 +2214,7 @@
 
     renderTopicsBar();
     renderLegend(topic, stats);
+    renderActiveProgressStrip(topic);
     const gridEl = document.getElementById('pixel-grid');
     const monthEl = document.getElementById('month-view');
     const shelfEl = document.getElementById('media-shelf');
@@ -1942,6 +2388,99 @@
     }
   }
 
+  let progressStripSeq = 0;
+
+  async function renderActiveProgressStrip(topic) {
+    const strip = document.getElementById('active-progress-strip');
+    if (!strip) return;
+    const seq = ++progressStripSeq;
+    if (!isProgressMediaTopic(topic)) {
+      strip.classList.remove('show');
+      strip.innerHTML = '';
+      return;
+    }
+    const runs = collectActiveProgressRuns(topic);
+    if (!runs.length) {
+      strip.classList.remove('show');
+      strip.innerHTML = '';
+      return;
+    }
+
+    const copy = getProgressCopy(topic);
+    const covers = await Promise.all(
+      runs.map(r => (r.photoKey && PhotoVault.keys.has(r.photoKey) ? PhotoVault.get(r.photoKey) : Promise.resolve(r.coverUrl || '')))
+    );
+    if (seq !== progressStripSeq) return;
+
+    strip.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    const now = new Date();
+    const todayYear = now.getFullYear();
+    const todayMonth = now.getMonth();
+    const todayDay = now.getDate();
+
+    runs.forEach((run, idx) => {
+      const card = document.createElement('div');
+      card.className = 'progress-card';
+      const coverSrc = covers[idx] || '';
+      const thumbHtml = coverSrc
+        ? `<img class="progress-card-thumb" src="${escapeHtml(coverSrc)}" alt="" />`
+        : `<div class="progress-card-thumb placeholder">${escapeHtml(run.title.slice(0, 2).toUpperCase())}</div>`;
+      const fp = parseDateKey(run.firstDateKey);
+      const startLabel = `${MONTHS_ABBR[fp.monthIndex]} ${fp.day}`;
+      const kickerText = `${copy.shortStatus} · ${run.daysCount}d · ${startLabel}`;
+
+      card.innerHTML = `
+        ${thumbHtml}
+        <div class="progress-card-info">
+          <div class="progress-card-kicker">${escapeHtml(kickerText)}</div>
+          <div class="progress-card-title" title="${escapeHtml(run.title)}">${escapeHtml(run.title)}</div>
+        </div>
+        <div class="progress-card-actions">
+          <button type="button" class="progress-act-btn ${run.loggedToday ? 'logged' : 'primary'}" data-act="log">${run.loggedToday ? copy.verbDone : copy.verbToday}</button>
+          <button type="button" class="progress-act-btn" data-act="finish">${copy.finishBtn}</button>
+        </div>
+      `;
+
+      card.querySelector('[data-act="log"]').onclick = async () => {
+        if (run.loggedToday) {
+          state.currentYear = todayYear;
+          await openDayModal(todayYear, todayMonth, todayDay, null, run.todayExtraId || null);
+          return;
+        }
+        state.currentYear = todayYear;
+        await logProgressSessionForDate(topic, run, todayYear, todayMonth, todayDay, coverSrc && coverSrc.startsWith('data:') ? coverSrc : null);
+        lastPoppedKey = formatDateKey(todayMonth, todayDay);
+        lastPoppedColor = getActiveTheme().accent;
+        hapticTap(10);
+        render();
+        showToast(`Logged "${run.title}" for Today!`);
+      };
+
+      card.querySelector('[data-act="finish"]').onclick = async () => {
+        // Open Today's modal (or latest active year's day if user is browsing another year like 2027!)
+        const targetYear = (state.currentYear === todayYear) ? todayYear : run.latestYear;
+        const targetMonth = (targetYear === todayYear) ? todayMonth : parseDateKey(run.latestDateKey).monthIndex;
+        const targetDay = (targetYear === todayYear) ? todayDay : parseDateKey(run.latestDateKey).day;
+        state.currentYear = targetYear;
+        await openDayModal(targetYear, targetMonth, targetDay, {
+          finishRun: true,
+          title: run.title,
+          creator: run.creator,
+          releaseDate: run.releaseDate,
+          note: '',
+          coverDataUrl: coverSrc && coverSrc.startsWith('data:') ? coverSrc : null,
+          coverUrl: run.coverUrl || (!coverSrc.startsWith('data:') ? coverSrc : '')
+        });
+      };
+
+      frag.appendChild(card);
+    });
+
+    strip.appendChild(frag);
+    strip.classList.add('show');
+  }
+
   function renderGrid(topic, partner) {
     const grid = document.getElementById('pixel-grid');
     grid.innerHTML = '';
@@ -1952,6 +2491,9 @@
     const todayKey = formatDateKey(todayMonth, today.getDate());
     const isCircleStyle = state.prefs.pixelStyle === 'circle';
     const canHover = window.matchMedia('(hover: hover)').matches;
+    const activeTheme = getActiveTheme();
+    const isProgress = isProgressMediaTopic(topic);
+    const progCopy = isProgress ? getProgressCopy(topic) : null;
 
     const corner = document.createElement('div');
     grid.appendChild(corner);
@@ -1991,6 +2533,7 @@
         const dateKey = formatDateKey(m, day);
         const entry = getEntry(topic.id, state.currentYear, dateKey);
         const validColors = (entry.colors || []).filter(cid => optionMap[cid]);
+        const atoms = resolveDayVisualAtoms(topic, entry, optionMap, activeTheme);
         const hasPhoto = PhotoVault.keys.has(photoKey(topic.id, state.currentYear, dateKey)) || Boolean(entry.coverUrl);
 
         cell.className = 'cell';
@@ -1999,14 +2542,23 @@
         if ((entry.note && entry.note.trim()) || (entry.highlight && entry.highlight.trim()) || hasPhoto) cell.classList.add('has-note');
         if (lastPoppedKey === dateKey) {
           cell.classList.add('pop');
-          const pCol = lastPoppedColor || (validColors.length ? optionMap[validColors[0]] : '');
+          const pCol = lastPoppedColor || (atoms.length ? atoms[0].baseColor : '');
           if (pCol) cell.style.setProperty('--pop-color', pCol);
         }
 
         const tooltipParts = [`${MONTHS_ABBR[m]} ${day}, ${state.currentYear}`];
-        if (validColors.length) tooltipParts.push(validColors.map(id => labelMap[id]).join(', '));
-        if (entry.highlight && entry.highlight.trim()) {
-          tooltipParts.push(`★ ${entry.highlight.trim()}${entry.creator ? ' — ' + entry.creator.trim() : ''}`);
+        if (isProgress && atoms.length) {
+          atoms.forEach(a => {
+            const tName = a.title ? a.title.trim() : topic.name;
+            if (a.tone === 'progress') tooltipParts.push(`${tName} (${progCopy.shortStatus})`);
+            else if (a.tone === 'soft') tooltipParts.push(`${tName} (${progCopy.shortStatus} · ${labelMap[a.optId] || ''})`);
+            else tooltipParts.push(`${tName} · ${labelMap[a.optId] || ''}`);
+          });
+        } else {
+          if (validColors.length) tooltipParts.push(validColors.map(id => labelMap[id]).join(', '));
+          if (entry.highlight && entry.highlight.trim()) {
+            tooltipParts.push(`★ ${entry.highlight.trim()}${entry.creator ? ' — ' + entry.creator.trim() : ''}`);
+          }
         }
         if (entry.note && entry.note.trim()) tooltipParts.push(`"${entry.note.trim().slice(0, 80)}"`);
         if (hasPhoto) tooltipParts.push('[Cover / Photo]');
@@ -2020,7 +2572,7 @@
           split.className = 'split-cell';
           const left = document.createElement('span');
           left.className = 'split-half';
-          if (validColors.length) left.style.background = optionMap[validColors[0]];
+          if (atoms.length) left.style.background = atoms[0].color;
           const right = document.createElement('span');
           right.className = 'split-half';
           if (pOpt) right.style.background = pOpt.color;
@@ -2028,31 +2580,38 @@
           split.appendChild(right);
           cell.appendChild(split);
           cell.classList.add('has-multi');
-          if (validColors.length || pOpt) cell.classList.add('filled');
+          if (atoms.length || pOpt) cell.classList.add('filled');
         } else if (isCircleStyle) {
-          if (validColors.length === 1) {
+          if (atoms.length === 1) {
             cell.classList.add('filled');
+            if (atoms[0].tone === 'progress') cell.classList.add('is-in-progress-circle');
             const dot = document.createElement('span');
-            dot.className = 'circle-dot';
-            dot.style.background = optionMap[validColors[0]];
+            dot.className = 'circle-dot' + (atoms[0].tone === 'progress' ? ' is-in-progress' : '');
+            dot.style.background = atoms[0].color;
             cell.appendChild(dot);
-          } else if (validColors.length > 1) {
+          } else if (atoms.length > 1) {
             cell.classList.add('filled', 'has-multi');
-            if (validColors.length >= 5) cell.classList.add('has-ring');
-            cell.appendChild(buildMultiDotsEl(validColors, optionMap));
+            if (atoms.length >= 5) cell.classList.add('has-ring');
+            cell.appendChild(buildMultiDotsEl(atoms));
           } else {
             const dot = document.createElement('span');
             dot.className = 'circle-dot';
             cell.appendChild(dot);
           }
         } else {
-          if (validColors.length === 1) {
+          if (atoms.length === 1) {
             cell.classList.add('filled');
-            cell.style.background = optionMap[validColors[0]];
-          } else if (validColors.length > 1) {
+            cell.style.background = atoms[0].color;
+            if (atoms[0].tone === 'progress') {
+              cell.classList.add('is-in-progress');
+              cell.style.borderColor = blendHex(activeTheme.accent || '#a85a73', activeTheme.empty || '#ece7ea', 0.68);
+            } else if (atoms[0].tone === 'soft') {
+              cell.classList.add('is-reading-soft');
+            }
+          } else if (atoms.length > 1) {
             cell.classList.add('has-multi');
-            if (validColors.length >= 5) cell.classList.add('has-ring');
-            cell.appendChild(buildMultiDotsEl(validColors, optionMap));
+            if (atoms.length >= 5) cell.classList.add('has-ring');
+            cell.appendChild(buildMultiDotsEl(atoms));
           }
         }
 
@@ -2060,7 +2619,7 @@
         cell.onclick = () => { hideHoverCard(); handleCellTap(m, day, dateKey); };
 
         // Live floating cover/title popover on pointer hover (desktop / Fold pointer)
-        if ((validColors.length || hasPhoto || (entry.highlight && entry.highlight.trim())) && canHover) {
+        if ((atoms.length || hasPhoto || (entry.highlight && entry.highlight.trim())) && canHover) {
           cell.onmouseenter = () => showHoverCard(cell, topic, m, day, dateKey, entry, validColors);
           cell.onmouseleave = () => hideHoverCard();
         }
@@ -2122,10 +2681,17 @@
       frag.appendChild(pad);
     }
 
+    const isProgress = isProgressMediaTopic(topic);
+    const progCopy = isProgress ? getProgressCopy(topic) : null;
+    const activeTheme = getActiveTheme();
+    const colorMap = {};
+    topic.options.forEach(o => { colorMap[o.id] = getOptionColor(topic, o); });
+
     dayRecords.forEach((rec, idx) => {
       const { d, dateKey, entry } = rec;
       const validIds = (entry.colors || []).filter(cid => optMap[cid]);
-      if (validIds.length > 0) loggedInMonth++;
+      const atoms = resolveDayVisualAtoms(topic, entry, colorMap, activeTheme);
+      if (atoms.length > 0) loggedInMonth++;
 
       const tile = document.createElement('button');
       tile.type = 'button';
@@ -2133,24 +2699,34 @@
       if (isTodayYear && dateKey === todayKey) tile.classList.add('today');
       if (lastPoppedKey === dateKey) {
         tile.classList.add('pop');
-        const pCol = lastPoppedColor || (validIds.length ? getOptionColor(topic, optMap[validIds[0]]) : '');
+        const pCol = lastPoppedColor || (atoms.length ? atoms[0].baseColor : '');
         if (pCol) tile.style.setProperty('--pop-color', pCol);
       }
 
       const coverSrc = covers[idx] || '';
       const extraCount = Array.isArray(entry.extras) ? entry.extras.length : 0;
-      const rating = validIds.length ? getOptionRating(topic, validIds[0]) : null;
-      const hasHueFrame = Boolean(coverSrc && (validIds.length === 1 || (rating !== null && validIds.length >= 1)));
+      const primaryAtom = atoms[0] || null;
+      const rating = (primaryAtom && primaryAtom.optId) ? getOptionRating(topic, primaryAtom.optId) : null;
+      const hasHueFrame = Boolean(coverSrc && primaryAtom && primaryAtom.tone !== 'progress' && (atoms.length === 1 || rating !== null));
 
       let fgColor = 'var(--text)';
       if (hasHueFrame) {
-        const gradeHex = getOptionColor(topic, optMap[validIds[0]]);
         tile.classList.add('filled', 'rated-frame');
-        tile.style.setProperty('--mcal-hue', gradeHex);
+        if (primaryAtom.tone === 'soft') tile.classList.add('soft-frame');
+        tile.style.setProperty('--mcal-hue', primaryAtom.tone === 'soft' ? primaryAtom.color : primaryAtom.baseColor);
         tile.style.background = '#141418';
         fgColor = '#ffffff';
-      } else if (validIds.length === 1) {
-        const bgHex = getOptionColor(topic, optMap[validIds[0]]);
+      } else if (primaryAtom && primaryAtom.tone === 'progress' && atoms.length === 1) {
+        tile.classList.add('in-progress-frame');
+        if (coverSrc) {
+          tile.style.background = '#141418';
+          fgColor = '#ffffff';
+        } else {
+          tile.style.background = primaryAtom.color;
+          fgColor = contrastTextColor(primaryAtom.color);
+        }
+      } else if (atoms.length === 1) {
+        const bgHex = atoms[0].color;
         tile.classList.add('filled');
         tile.style.background = bgHex;
         fgColor = coverSrc ? '#ffffff' : contrastTextColor(bgHex);
@@ -2174,16 +2750,23 @@
       const topRow = document.createElement('div');
       topRow.className = 'mcal-day-top';
       const multiPill = extraCount > 0 ? `<span style="font-size:0.6rem;font-weight:850;padding:1px 4px;border-radius:999px;background:var(--accent);color:var(--accent-text);">×${extraCount + 1}</span>` : '';
-      const badges = `${multiPill}${rating && !extraCount ? `<span style="font-size:0.62rem;font-weight:800;">★${rating}</span>` : ''}${hasNote ? noteBadgeHtml : ''}`;
+      const statusBadge = (isProgress && primaryAtom && primaryAtom.tone !== 'full' && !extraCount)
+        ? `<span class="mcal-status-pill">${escapeHtml(progCopy.shortStatus)}</span>`
+        : '';
+      const ratingBadge = (rating && !extraCount && (!primaryAtom || primaryAtom.tone === 'full'))
+        ? `<span style="font-size:0.62rem;font-weight:800;">★${rating}</span>`
+        : '';
+      const badges = `${multiPill}${statusBadge}${ratingBadge}${hasNote ? noteBadgeHtml : ''}`;
       topRow.innerHTML = `<span class="mcal-num">${d}</span>${badges ? `<span class="mcal-top-badges">${badges}</span>` : ''}`;
       tile.appendChild(topRow);
 
-      if (validIds.length > 1) {
+      if (atoms.length > 1) {
         const dots = document.createElement('div');
         dots.className = 'mcal-dots';
-        validIds.forEach(cid => {
+        atoms.forEach(a => {
           const dot = document.createElement('span');
-          dot.style.background = getOptionColor(topic, optMap[cid]);
+          dot.style.background = a.color;
+          if (a.tone === 'progress') dot.style.boxShadow = `inset 0 0 0 1px ${activeTheme.accent}`;
           dots.appendChild(dot);
         });
         tile.appendChild(dots);
@@ -2442,10 +3025,38 @@
             ${it.note ? `<div class="backlog-item-note">"${escapeHtml(it.note)}"</div>` : ''}
           </div>
           <div class="backlog-item-actions">
-            <button type="button" class="backlog-log-btn">Log Today</button>
+            ${isProgressMediaTopic(topic) ? `<button type="button" class="backlog-start-btn">${escapeHtml(getProgressCopy(topic).startBtn)}</button>` : ''}
+            <button type="button" class="backlog-log-btn">${isProgressMediaTopic(topic) ? 'Rate' : 'Log Today'}</button>
             <button type="button" class="backlog-del-btn" aria-label="Remove from ${escapeHtml(meta.backlogLabel)}" title="Remove">×</button>
           </div>
         `;
+        const startBtn = row.querySelector('.backlog-start-btn');
+        if (startBtn) {
+          startBtn.onclick = async () => {
+            const now = new Date();
+            const y = now.getFullYear();
+            state.currentYear = y;
+            await logProgressSessionForDate(
+              topic,
+              {
+                title: it.title,
+                creator: it.creator,
+                releaseDate: it.releaseDate,
+                coverUrl: it.coverUrl || (!cSrc.startsWith('data:') ? cSrc : '')
+              },
+              y,
+              now.getMonth(),
+              now.getDate(),
+              cSrc && cSrc.startsWith('data:') ? cSrc : null
+            );
+            await removeBacklogItem(topic.id, it.id);
+            lastPoppedKey = formatDateKey(now.getMonth(), now.getDate());
+            lastPoppedColor = getActiveTheme().accent;
+            hapticTap(10);
+            render();
+            showToast(`Started "${it.title}" — pinned to ${getProgressCopy(topic).activeLabel}!`);
+          };
+        }
         row.querySelector('.backlog-log-btn').onclick = async () => {
           const now = new Date();
           state.currentYear = now.getFullYear();
@@ -2517,49 +3128,8 @@
       });
     countEl.textContent = `${filtered.length} shown`;
 
-    // Currently Reading / Playing 1-Tap Repeat Pin (for Books & Video Games)
-    const now = new Date();
-    const todayKey = formatDateKey(now.getMonth(), now.getDate());
-    const recentItem = (topic.mediaType === 'book' || topic.mediaType === 'game') && items.length > 0 ? items[0] : null;
-    const alreadyLoggedToday = recentItem && state.currentYear === now.getFullYear() && recentItem.latestDateKey === todayKey;
-    if (recentItem && recentItem.hasExplicitTitle && !alreadyLoggedToday) {
-      pinEl.classList.add('show');
-      document.getElementById('continue-pin-kicker').textContent =
-        topic.mediaType === 'book'
-          ? `Currently Reading${recentItem.daysCount > 1 ? ` · ${recentItem.daysCount}d` : ''}`
-          : `Currently Playing${recentItem.daysCount > 1 ? ` · ${recentItem.daysCount}d` : ''}`;
-      document.getElementById('continue-pin-title').textContent = recentItem.title;
-      const pinThumb = document.getElementById('continue-pin-thumb');
-      const pinCover = recentItem.photoKey ? await PhotoVault.get(recentItem.photoKey) : (recentItem.coverUrl || '');
-      if (seq !== shelfRenderSeq) return;
-      if (pinCover) { pinThumb.src = pinCover; pinThumb.style.display = 'block'; }
-      else { pinThumb.style.display = 'none'; }
-
-      document.getElementById('continue-pin-btn').onclick = async () => {
-        const y = now.getFullYear();
-        state.currentYear = y;
-        const tKey = formatDateKey(now.getMonth(), now.getDate());
-        setEntry(topic.id, y, tKey, {
-          colors: recentItem.optId ? [recentItem.optId] : [],
-          highlight: recentItem.title,
-          creator: recentItem.creator || '',
-          releaseDate: recentItem.releaseDate || '',
-          grade: recentItem.grade || '',
-          note: '',
-          coverUrl: recentItem.coverUrl || ''
-        });
-        if (recentItem.photoKey && PhotoVault.keys.has(recentItem.photoKey)) {
-          const dataUrl = await PhotoVault.get(recentItem.photoKey);
-          if (dataUrl) await PhotoVault.put(photoKey(topic.id, y, tKey), dataUrl);
-        }
-        lastPoppedKey = tKey;
-        lastPoppedColor = recentItem.opt ? getOptionColor(topic, recentItem.opt) : '';
-        render();
-        showToast(`Logged "${recentItem.title}" for Today!`);
-      };
-    } else {
-      pinEl.classList.remove('show');
-    }
+    // Old single-item continue pin is replaced by the multi-item #active-progress-strip above the grid/shelf
+    pinEl.classList.remove('show');
 
     if (!filtered.length) {
       gridEl.innerHTML = '';
@@ -2679,18 +3249,37 @@
     const coverSrc = hasVault ? await PhotoVault.get(pKey) : (entry.coverUrl || '');
     if (token !== hoverToken) return;
 
-    const primaryOpt = validColors.length ? topic.options.find(o => o.id === validColors[0]) : null;
+    const isProgress = isProgressMediaTopic(topic);
+    const progCopy = isProgress ? getProgressCopy(topic) : null;
+    const optionMap = {};
+    topic.options.forEach(o => { optionMap[o.id] = getOptionColor(topic, o); });
+    const atoms = resolveDayVisualAtoms(topic, entry, optionMap, getActiveTheme());
+    const primaryAtom = atoms[0] || null;
+    const primaryOpt = (primaryAtom && primaryAtom.optId)
+      ? topic.options.find(o => o.id === primaryAtom.optId)
+      : (validColors.length ? topic.options.find(o => o.id === validColors[0]) : null);
     const rating = primaryOpt ? getOptionRating(topic, primaryOpt.id) : null;
     const dateText = `${MONTHS_ABBR[monthIndex]} ${day}, ${state.currentYear}`;
 
-    const hoverBadgeBg = primaryOpt ? getOptionColor(topic, primaryOpt) : '';
-    const badgeHtml = primaryOpt
-      ? `<span class="star-pill" style="background:${hoverBadgeBg};color:${contrastTextColor(hoverBadgeBg)};padding:1px 6px;font-size:0.62rem;">${rating ? `★ ${rating}/5` : escapeHtml(primaryOpt.label.split(/[\/·]/)[0].trim())}</span>`
-      : '';
+    let badgeHtml = '';
+    if (isProgress && primaryAtom && primaryAtom.tone === 'progress') {
+      badgeHtml = `<span class="star-pill" style="background:var(--accent-soft);color:var(--accent);padding:1px 6px;font-size:0.62rem;">${escapeHtml(progCopy.shortStatus)}</span>`;
+    } else if (isProgress && primaryAtom && primaryAtom.tone === 'soft' && primaryOpt) {
+      badgeHtml = `<span class="star-pill" style="background:${primaryAtom.color};color:${contrastTextColor(primaryAtom.color)};padding:1px 6px;font-size:0.62rem;">${escapeHtml(progCopy.shortStatus)}${rating ? ` · ${rating}/5` : ''}</span>`;
+    } else if (primaryOpt) {
+      const hoverBadgeBg = getOptionColor(topic, primaryOpt);
+      badgeHtml = `<span class="star-pill" style="background:${hoverBadgeBg};color:${contrastTextColor(hoverBadgeBg)};padding:1px 6px;font-size:0.62rem;">${rating ? `★ ${rating}/5` : escapeHtml(primaryOpt.label.split(/[\/·]/)[0].trim())}</span>`;
+    }
 
-    const titleText = (entry.highlight && entry.highlight.trim())
+    const extraTitles = Array.isArray(entry.extras)
+      ? entry.extras.map(ex => (ex && ex.title || '').trim()).filter(Boolean)
+      : [];
+    const baseTitle = (entry.highlight && entry.highlight.trim())
       ? entry.highlight.trim()
       : (primaryOpt ? primaryOpt.label : dateText);
+    const titleText = extraTitles.length
+      ? `${baseTitle} + ${extraTitles.join(', ')}`
+      : baseTitle;
     const subParts = [];
     if (entry.creator && entry.creator.trim()) subParts.push(entry.creator.trim());
     if (entry.note && entry.note.trim()) subParts.push(entry.note.trim());
@@ -3464,10 +4053,141 @@
   let modalDaySlots = [];
   let modalActiveSlotIdx = 0;
   let modalDeletedExtraIds = [];
+  let modalSlotStatus = 'finished'; // 'reading' | 'finished' (used on Books & Video Games)
+
+  function renderDayProgressUI(topic) {
+    const wrap = document.getElementById('day-progress-wrap');
+    const scoreBlock = document.getElementById('huelet-score-block');
+    const readingBtn = document.getElementById('day-status-reading');
+    const finishedBtn = document.getElementById('day-status-finished');
+    const hintEl = document.getElementById('day-progress-hint');
+    const quickEl = document.getElementById('day-progress-quick');
+    const noteLabelEl = document.getElementById('day-note-label');
+    const shareRevBtn = document.getElementById('day-share-review-btn');
+    if (!wrap) return;
+
+    const isProgress = isProgressMediaTopic(topic);
+    const useHueletPicker = usesHueletScorePicker(topic);
+    if (!isProgress) {
+      wrap.style.display = 'none';
+      if (hintEl) hintEl.style.display = 'none';
+      if (quickEl) { quickEl.style.display = 'none'; quickEl.innerHTML = ''; }
+      if (scoreBlock) scoreBlock.style.display = useHueletPicker ? 'block' : 'none';
+      return;
+    }
+
+    const copy = getProgressCopy(topic);
+    const meta = MEDIA_META[topic.mediaType] || MEDIA_META.book;
+    const isReading = modalSlotStatus === 'reading';
+
+    wrap.style.display = 'block';
+    readingBtn.textContent = copy.shortStatus;
+    readingBtn.classList.toggle('active', isReading);
+    finishedBtn.classList.toggle('active', !isReading);
+    readingBtn.setAttribute('aria-selected', String(isReading));
+    finishedBtn.setAttribute('aria-selected', String(!isReading));
+
+    if (scoreBlock) {
+      scoreBlock.style.display = (!isReading && useHueletPicker) ? 'block' : 'none';
+    }
+    if (hintEl) {
+      hintEl.textContent = copy.hint;
+      hintEl.style.display = isReading ? 'block' : 'none';
+    }
+    if (noteLabelEl) {
+      noteLabelEl.textContent = isReading ? copy.noteLabel : meta.noteLabel;
+    }
+    if (shareRevBtn) {
+      shareRevBtn.style.display = isReading ? 'none' : 'inline-flex';
+    }
+
+    // 1-Tap Quick-Fill chips for active Currently Reading / Playing runs when logging a blank slot
+    if (quickEl) {
+      const curTitle = (document.getElementById('day-highlight').value || '').trim();
+      const activeRuns = collectActiveProgressRuns(topic);
+      const otherSlotTitles = new Set(
+        modalDaySlots
+          .filter((_, idx) => idx !== modalActiveSlotIdx)
+          .map(s => (s.title || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
+      const availRuns = activeRuns.filter(r => !otherSlotTitles.has(r.normTitle));
+      if (!curTitle && availRuns.length) {
+        quickEl.innerHTML = `<span class="day-progress-quick-lbl">${escapeHtml(copy.shortStatus)}:</span>`;
+        availRuns.forEach(run => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'day-progress-quick-chip';
+          chip.textContent = `+ ${run.title}`;
+          chip.title = `Log ${copy.shortStatus.toLowerCase()} session for ${run.title}`;
+          chip.onclick = async () => {
+            modalSlotStatus = 'reading';
+            modalHueletScore = null;
+            modalTempColors = [];
+            document.getElementById('day-highlight').value = run.title;
+            if (run.creator) document.getElementById('day-creator').value = run.creator;
+            if (run.releaseDate) document.getElementById('day-release-date').value = run.releaseDate;
+            const cData = (run.photoKey && PhotoVault.keys.has(run.photoKey)) ? await PhotoVault.get(run.photoKey) : null;
+            if (cData) {
+              modalPhotoDataUrl = cData;
+              modalCoverUrl = run.coverUrl || '';
+              modalPhotoDirty = true;
+            } else if (run.coverUrl) {
+              modalPhotoDataUrl = null;
+              modalCoverUrl = run.coverUrl;
+              modalPhotoDirty = true;
+            }
+            updateDayPhotoUI(meta.portrait);
+            if (modalDaySlots[modalActiveSlotIdx]) {
+              modalDaySlots[modalActiveSlotIdx].title = run.title;
+              modalDaySlots[modalActiveSlotIdx].status = 'reading';
+            }
+            renderDayProgressUI(topic);
+            renderDayItemsBar(topic);
+            hapticTap(8);
+          };
+          quickEl.appendChild(chip);
+        });
+        quickEl.style.display = 'flex';
+      } else {
+        quickEl.style.display = 'none';
+        quickEl.innerHTML = '';
+      }
+    }
+  }
+
+  document.getElementById('day-status-reading').onclick = () => {
+    const topic = getActiveTopic();
+    if (!isProgressMediaTopic(topic)) return;
+    modalSlotStatus = 'reading';
+    modalHueletScore = null;
+    modalTempColors = [];
+    if (modalDaySlots[modalActiveSlotIdx]) {
+      modalDaySlots[modalActiveSlotIdx].status = 'reading';
+      modalDaySlots[modalActiveSlotIdx].score = null;
+      modalDaySlots[modalActiveSlotIdx].colors = [];
+    }
+    renderHueletScorePicker(topic);
+    renderDayProgressUI(topic);
+    hapticTap(6);
+  };
+
+  document.getElementById('day-status-finished').onclick = () => {
+    const topic = getActiveTopic();
+    if (!isProgressMediaTopic(topic)) return;
+    modalSlotStatus = 'finished';
+    if (modalDaySlots[modalActiveSlotIdx]) {
+      modalDaySlots[modalActiveSlotIdx].status = 'finished';
+    }
+    renderHueletScorePicker(topic);
+    renderDayProgressUI(topic);
+    hapticTap(6);
+  };
 
   function stashActiveDaySlot() {
     if (!modalDaySlots.length || modalActiveSlotIdx < 0 || modalActiveSlotIdx >= modalDaySlots.length) return;
     const slot = modalDaySlots[modalActiveSlotIdx];
+    slot.status = modalSlotStatus;
     slot.colors = [...modalTempColors];
     slot.score = modalHueletScore;
     slot.title = document.getElementById('day-highlight').value;
@@ -3533,6 +4253,7 @@
     cancelDayCoverSearch();
     document.getElementById('cover-picker-tray').classList.remove('open');
 
+    modalSlotStatus = slot.status === 'reading' ? 'reading' : 'finished';
     modalTempColors = [...(slot.colors || [])];
     modalHueletScore = slot.score || null;
     document.getElementById('day-highlight').value = slot.title || '';
@@ -3542,6 +4263,7 @@
 
     if (useHueletPicker) renderHueletScorePicker(topic);
     else renderDayModalOptions(topic);
+    renderDayProgressUI(topic);
     updateDayReviewCounter();
     renderDayItemsBar(topic);
 
@@ -3570,6 +4292,7 @@
     stashActiveDaySlot();
     modalDaySlots.push({
       id: 'ex_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+      status: isProgressMediaTopic(topic) ? 'reading' : 'finished',
       title: '', creator: '', releaseDate: '', score: null, colors: [], note: '',
       coverUrl: '', photoDataUrl: null, photoDirty: false, photoLoaded: true
     });
@@ -3631,12 +4354,16 @@
     const entry = getEntry(topic.id, year, dateKey);
 
     if (isMedia) {
-      const slot0Opt = (entry.colors && entry.colors.length) ? entry.colors[0] : null;
+      const optMap = {};
+      topic.options.forEach(o => { optMap[o.id] = o; });
+      const slot0Opt = getPrimaryOptId(topic, entry, optMap);
       const slot0Score = parseHueletScore(entry.grade, slot0Opt ? getOptionRating(topic, slot0Opt) : null);
-      const slot0HasContent = Boolean((entry.highlight && entry.highlight.trim()) || slot0Opt || slot0Score || (entry.note && entry.note.trim()));
+      const slot0IsReading = isProgressMediaTopic(topic) && entry.status === 'reading';
+      const slot0HasContent = Boolean((entry.highlight && entry.highlight.trim()) || slot0Opt || slot0Score || slot0IsReading || (entry.note && entry.note.trim()));
 
       modalDaySlots = [{
         id: null,
+        status: slot0IsReading ? 'reading' : 'finished',
         title: entry.highlight || '',
         creator: entry.creator || '',
         releaseDate: entry.releaseDate || '',
@@ -3652,10 +4379,11 @@
       if (Array.isArray(entry.extras)) {
         entry.extras.forEach(ex => {
           if (!ex) return;
-          const exOpt = ex.optId || (ex.score ? findOptionIdForScore(topic, ex.score) : null);
+          const exOpt = (ex.optId && optMap[ex.optId]) ? ex.optId : (ex.score ? findOptionIdForScore(topic, ex.score) : null);
           const exScore = parseHueletScore(ex.score ? `${ex.score}/5` : ex.grade, exOpt ? getOptionRating(topic, exOpt) : null);
           modalDaySlots.push({
             id: ex.id || ('ex_' + Date.now() + '_' + Math.floor(Math.random() * 999)),
+            status: (isProgressMediaTopic(topic) && ex.status === 'reading') ? 'reading' : 'finished',
             title: ex.title || '',
             creator: ex.creator || '',
             releaseDate: ex.releaseDate || '',
@@ -3671,9 +4399,22 @@
       }
 
       if (backlogPrefill) {
-        if (slot0HasContent) {
+        const preNorm = (backlogPrefill.title || '').trim().toLowerCase();
+        const existingMatchIdx = (backlogPrefill.finishRun && preNorm)
+          ? modalDaySlots.findIndex(s => (s.title || '').trim().toLowerCase() === preNorm)
+          : -1;
+        if (existingMatchIdx !== -1) {
+          modalDaySlots[existingMatchIdx].status = 'finished';
+          if (backlogPrefill.coverDataUrl && !modalDaySlots[existingMatchIdx].photoDataUrl) {
+            modalDaySlots[existingMatchIdx].photoDataUrl = backlogPrefill.coverDataUrl;
+            modalDaySlots[existingMatchIdx].photoDirty = true;
+            modalDaySlots[existingMatchIdx].photoLoaded = true;
+          }
+          modalActiveSlotIdx = existingMatchIdx;
+        } else if (slot0HasContent) {
           modalDaySlots.push({
             id: 'ex_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+            status: 'finished',
             title: backlogPrefill.title || '',
             creator: backlogPrefill.creator || '',
             releaseDate: backlogPrefill.releaseDate || '',
@@ -3688,6 +4429,7 @@
           modalActiveSlotIdx = modalDaySlots.length - 1;
         } else {
           Object.assign(modalDaySlots[0], {
+            status: 'finished',
             title: backlogPrefill.title || '',
             creator: backlogPrefill.creator || '',
             releaseDate: backlogPrefill.releaseDate || '',
@@ -3714,6 +4456,8 @@
     // Standard non-media topic (Mood, Daily Habits, etc.)
     modalDaySlots = [];
     modalActiveSlotIdx = 0;
+    modalSlotStatus = 'finished';
+    renderDayProgressUI(topic);
     renderDayItemsBar(topic);
     modalTempColors = [...(entry.colors || [])];
     modalHueletScore = null;
@@ -3917,10 +4661,12 @@
   document.getElementById('find-cover-btn').onclick = () => runDayCoverSearch(false);
   document.getElementById('day-highlight').addEventListener('input', () => {
     scheduleAutoDayCoverSearch();
+    const t = getActiveTopic();
     if (modalDaySlots.length > 1 && modalDaySlots[modalActiveSlotIdx]) {
       modalDaySlots[modalActiveSlotIdx].title = document.getElementById('day-highlight').value;
-      renderDayItemsBar(getActiveTopic());
+      renderDayItemsBar(t);
     }
+    if (isProgressMediaTopic(t)) renderDayProgressUI(t);
   });
   document.getElementById('day-creator').addEventListener('input', scheduleAutoDayCoverSearch);
   document.getElementById('day-highlight').addEventListener('keydown', (e) => {
@@ -3943,9 +4689,11 @@
 
     let savedColors = [];
     let hasSavedAnyContent = false;
+    let retroFilledSummary = null;
 
     if (isMedia && modalDaySlots.length) {
       stashActiveDaySlot();
+      const isProgress = isProgressMediaTopic(topic);
       const nonEmpty = modalDaySlots.filter(s =>
         (s.title && s.title.trim()) ||
         (s.colors && s.colors.length) ||
@@ -3963,7 +4711,7 @@
 
       if (!nonEmpty.length) {
         await PhotoVault.del(photoKey(topic.id, year, dateKey));
-        setEntry(topic.id, year, dateKey, { colors: [], note: '', highlight: '', creator: '', releaseDate: '', grade: '', coverUrl: '', hasPhoto: false, extras: [] });
+        setEntry(topic.id, year, dateKey, { colors: [], primaryOptId: '', note: '', highlight: '', creator: '', releaseDate: '', grade: '', coverUrl: '', hasPhoto: false, extras: [] });
       } else {
         const primary = nonEmpty[0];
         const extrasRaw = nonEmpty.slice(1);
@@ -3981,28 +4729,45 @@
           else await PhotoVault.del(pKey);
         }
 
-        const primaryOptId = (primary.colors && primary.colors.length)
-          ? primary.colors[0]
-          : (primary.score ? findOptionIdForScore(topic, primary.score) : null);
+        const primaryIsReading = isProgress && primary.status === 'reading';
+        const primaryOptId = primaryIsReading
+          ? ((primary.colors && primary.colors.length) ? primary.colors[0] : (primary.score ? findOptionIdForScore(topic, primary.score) : null))
+          : ((primary.colors && primary.colors.length) ? primary.colors[0] : (primary.score ? findOptionIdForScore(topic, primary.score) : null));
         if (primaryOptId) savedColors.push(primaryOptId);
 
         const cleanExtras = [];
+        const finishedToRetroFill = [];
+        if (isProgress && !primaryIsReading && primaryOptId && (primary.title || '').trim()) {
+          finishedToRetroFill.push({
+            title: primary.title.trim(),
+            optId: primaryOptId,
+            score: primary.score || getOptionRating(topic, primaryOptId)
+          });
+        }
+
         for (const ex of extrasRaw) {
           const exId = ex.id || ('ex_' + Date.now() + '_' + Math.floor(Math.random() * 999));
+          const exIsReading = isProgress && ex.status === 'reading';
           const exOptId = (ex.colors && ex.colors.length)
             ? ex.colors[0]
             : (ex.score ? findOptionIdForScore(topic, ex.score) : null);
           if (exOptId) savedColors.push(exOptId);
-          cleanExtras.push({
+          const exScoreVal = ex.score || (exOptId ? getOptionRating(topic, exOptId) : null);
+          const exObj = {
             id: exId,
             title: (ex.title || '').trim(),
             creator: (ex.creator || '').trim(),
             releaseDate: (ex.releaseDate || '').trim(),
-            score: ex.score || (exOptId ? getOptionRating(topic, exOptId) : null),
+            score: exScoreVal,
             optId: exOptId || '',
             note: (ex.note || '').trim(),
             coverUrl: (ex.coverUrl || '').trim()
-          });
+          };
+          if (exIsReading) exObj.status = 'reading';
+          cleanExtras.push(exObj);
+          if (isProgress && !exIsReading && exOptId && exObj.title) {
+            finishedToRetroFill.push({ title: exObj.title, optId: exOptId, score: exScoreVal });
+          }
           if (ex.photoDirty) {
             const exKey = extraPhotoKey(topic.id, year, dateKey, exId);
             if (ex.photoDataUrl) await PhotoVault.put(exKey, ex.photoDataUrl);
@@ -4013,6 +4778,8 @@
         hasSavedAnyContent = true;
         setEntry(topic.id, year, dateKey, {
           colors: savedColors,
+          primaryOptId: primaryOptId || '',
+          status: primaryIsReading ? 'reading' : undefined,
           highlight: primary.title || '',
           creator: primary.creator || '',
           releaseDate: primary.releaseDate || '',
@@ -4021,6 +4788,14 @@
           coverUrl: primary.coverUrl || '',
           extras: cleanExtras
         });
+
+        // Automatically tint earlier reading/playing days 2 shades lighter when a book/game is finished & rated!
+        for (const fin of finishedToRetroFill) {
+          const filledN = retroFillProgressSessions(topic, fin.title, fin.optId, fin.score, year, dateKey);
+          if (filledN > 0) {
+            retroFilledSummary = { title: fin.title, score: fin.score, count: filledN };
+          }
+        }
       }
     } else {
       const pKey = photoKey(topic.id, year, dateKey);
@@ -4060,6 +4835,9 @@
     if (movedFromBacklog) {
       const meta = MEDIA_META[topic.mediaType || 'movie'] || MEDIA_META.movie;
       showToast(`Logged & cleared from ${meta.backlogLabel}!`);
+    } else if (retroFilledSummary) {
+      const scoreTxt = retroFilledSummary.score ? ` (${retroFilledSummary.score}/5)` : '';
+      showToast(`Finished "${retroFilledSummary.title}"${scoreTxt} · ${pluralDays(retroFilledSummary.count)} tinted!`);
     } else if (closeAfter && savedColors.length && !dayModalReturnToCapsule) {
       checkAndCelebrateMilestone(topic);
     }
@@ -5135,16 +5913,20 @@
     9: { r: 0.37, d: 0.19 }
   };
 
-  function buildMultiDotsEl(validColors, optionMap) {
-    const n = Math.min(validColors.length, 9);
+  function buildMultiDotsEl(atomsOrColors, optionMap) {
+    const items = atomsOrColors.map(item => (typeof item === 'string'
+      ? { color: optionMap ? optionMap[item] : item, tone: 'full' }
+      : item
+    ));
+    const n = Math.min(items.length, 9);
     const dotsWrap = document.createElement('div');
     dotsWrap.className = n >= 5 ? 'dots-container ring-layout' : 'dots-container';
     dotsWrap.dataset.count = String(n);
     const ring = n >= 5 ? (MULTI_RING_LAYOUT[n] || MULTI_RING_LAYOUT[9]) : null;
     for (let i = 0; i < n; i++) {
       const dot = document.createElement('span');
-      dot.className = 'mini-dot';
-      dot.style.background = optionMap[validColors[i]];
+      dot.className = 'mini-dot' + (items[i].tone === 'progress' ? ' is-in-progress' : '');
+      dot.style.background = items[i].color;
       if (ring) {
         const angle = -Math.PI / 2 + (i * Math.PI * 2) / n;
         const leftPct = 50 + Math.cos(angle) * ring.r * 100;
@@ -6110,7 +6892,7 @@
           if (!isValidDate(year, m, d)) continue;
           const dk = formatDateKey(m, d);
           const entry = getEntry(topic.id, year, dk);
-          let cols = (entry.colors || []).map(cid => optMap[cid]).filter(Boolean);
+          let cols = resolveDayVisualAtoms(topic, entry, optMap, theme).map(a => a.color);
           let cellProg = 1;
 
           if (animState && animState.revealKeyOrder && cols.length) {
@@ -6182,7 +6964,7 @@
         const y = startY + Math.floor(slot / 7) * (cellSize + gap);
         const dk = formatDateKey(monthIdx, d);
         const entry = getEntry(topic.id, year, dk);
-        let cols = (entry.colors || []).map(cid => optMap[cid]).filter(Boolean);
+        let cols = resolveDayVisualAtoms(topic, entry, optMap, theme).map(a => a.color);
         let cellProg = 1;
 
         if (animState && animState.revealKeyOrder && cols.length) {
@@ -6673,8 +7455,10 @@
       } else {
         filledKeys = Object.keys(yearData)
           .filter(dk => {
-            const cols = (yearData[dk].colors || []).filter(cid => validIds.has(cid));
-            if (!cols.length) return false;
+            const e = yearData[dk];
+            const cols = (e.colors || []).filter(cid => validIds.has(cid));
+            const hasReading = isProgressMediaTopic(topic) && (e.status === 'reading' || (Array.isArray(e.extras) && e.extras.some(ex => ex && ex.status === 'reading')));
+            if (!cols.length && !hasReading) return false;
             if (scope === 'month') return parseDateKey(dk).monthIndex === monthIdx;
             return true;
           })
@@ -6940,8 +7724,10 @@
       } else {
         filledKeys = Object.keys(yearData)
           .filter(dk => {
-            const cols = (yearData[dk].colors || []).filter(cid => validIds.has(cid));
-            if (!cols.length) return false;
+            const e = yearData[dk];
+            const cols = (e.colors || []).filter(cid => validIds.has(cid));
+            const hasReading = isProgressMediaTopic(topic) && (e.status === 'reading' || (Array.isArray(e.extras) && e.extras.some(ex => ex && ex.status === 'reading')));
+            if (!cols.length && !hasReading) return false;
             if (scope === 'month') return parseDateKey(dk).monthIndex === monthIdx;
             return true;
           })
@@ -9518,6 +10304,8 @@
             if (!local.note && inEntry.note) { local.note = inEntry.note; changed = true; }
             if (!local.coverUrl && inEntry.coverUrl) { local.coverUrl = inEntry.coverUrl; changed = true; }
             if (!local.hasPhoto && inEntry.hasPhoto) { local.hasPhoto = true; changed = true; }
+            if (!local.status && inEntry.status) { local.status = inEntry.status; changed = true; }
+            if (!('primaryOptId' in local) && 'primaryOptId' in inEntry) { local.primaryOptId = inEntry.primaryOptId; changed = true; }
             if (Array.isArray(inEntry.extras) && inEntry.extras.length) {
               if (!Array.isArray(local.extras)) local.extras = [];
               const haveIds = new Set(local.extras.map(ex => ex && ex.id).filter(Boolean));

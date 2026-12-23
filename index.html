@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=63" />
+  <link rel="stylesheet" href="./styles.css?v=64" />
 </head>
 <body>
   <div class="app-shell">
@@ -164,6 +164,9 @@
           </div>
         </div>
 
+        <!-- Currently Reading / Playing Multi-Item Strip (Books & Video Games) -->
+        <div class="progress-strip" id="active-progress-strip" aria-label="Currently in progress"></div>
+
         <div class="pixel-grid" id="pixel-grid" role="grid" aria-label="Huelet calendar grid"></div>
 
         <!-- Focused Month Calendar View -->
@@ -278,6 +281,16 @@
 
       <p class="modal-sub" id="day-modal-sub">Choose a status for this day:</p>
       <div class="option-list" id="day-options"></div>
+
+      <!-- Progress Status Toggle (Books & Video Games: In Progress vs Finished & Rated) -->
+      <div class="day-progress-wrap" id="day-progress-wrap" style="display:none;">
+        <div class="seg-tabs full" role="tablist" aria-label="Reading or playing progress status">
+          <button type="button" class="seg-tab" id="day-status-reading" role="tab" aria-selected="false">Reading</button>
+          <button type="button" class="seg-tab active" id="day-status-finished" role="tab" aria-selected="true">Finished &amp; Rated</button>
+        </div>
+        <div class="day-progress-hint" id="day-progress-hint" style="display:none;">No score or review needed yet — rate it when you finish!</div>
+        <div class="day-progress-quick" id="day-progress-quick" style="display:none;"></div>
+      </div>
 
       <!-- Huelet 1–5 Score Picker (Replaces vertical list on 5-scale Media Topics) -->
       <div class="huelet-score-block" id="huelet-score-block" style="display:none;">
@@ -956,6 +969,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=63"></script>
+  <script src="./app.js?v=64"></script>
 </body>
 </html>

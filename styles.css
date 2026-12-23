@@ -1452,6 +1452,23 @@ html[data-pixel-anim="none"] .anim-demo-dot.pop {
   padding: 1px;
 }
 
+.cell.is-in-progress {
+  border-style: dashed;
+  border-width: 1.5px;
+}
+
+.cell.is-reading-soft {
+  border-color: transparent;
+}
+
+.mini-dot.is-in-progress {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 88%, transparent);
+}
+
+.circle-dot.is-in-progress {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 85%, transparent);
+}
+
 /* Split Partner Comparison Cell */
 .split-cell {
   width: 100%;
@@ -2593,6 +2610,37 @@ textarea:focus, input[type="text"]:focus, input[type="tel"]:focus, input[type="t
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.44) 0%, rgba(0, 0, 0, 0.04) 44%, rgba(0, 0, 0, 0.68) 100%);
   box-shadow: inset 0 0 11px 3px color-mix(in srgb, var(--mcal-hue) 82%, transparent),
               inset 0 0 22px 2px color-mix(in srgb, var(--mcal-hue) 38%, transparent);
+}
+
+.mcal-day.in-progress-frame {
+  border: 1.8px dashed color-mix(in srgb, var(--accent) 72%, transparent);
+}
+
+.mcal-day.soft-frame {
+  border: 2px solid color-mix(in srgb, var(--mcal-hue) 70%, transparent);
+  box-shadow: none;
+}
+
+.mcal-day.soft-frame::after {
+  box-shadow: inset 0 0 8px 2px color-mix(in srgb, var(--mcal-hue) 48%, transparent);
+}
+
+.mcal-status-pill {
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  line-height: 1.2;
+}
+
+.mcal-day.has-cover .mcal-status-pill {
+  background: rgba(15, 15, 19, 0.72);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.34);
 }
 
 .mcal-day-top {
@@ -5111,6 +5159,196 @@ html[data-pixel-style="circle"]  .anim-demo-dot { border-radius: 50%; }
   color: var(--muted);
   margin-top: 5px;
   padding: 0 2px;
+}
+
+/* Currently Reading / Playing Multi-Item Strip (Books & Video Games) */
+.progress-strip {
+  display: none;
+  flex-wrap: nowrap;
+  gap: 7px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding: 2px 0 8px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.progress-strip::-webkit-scrollbar { display: none; }
+.progress-strip.show { display: flex; }
+
+.progress-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  border-radius: 12px;
+  padding: 6px 8px;
+  flex: 1 0 230px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.progress-card-thumb {
+  width: 24px;
+  height: 34px;
+  border-radius: 5px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--surface);
+}
+.progress-card-thumb.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.62rem;
+  font-weight: 850;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.progress-card-info {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.22;
+}
+.progress-card-kicker {
+  font-size: 0.61rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.progress-card-title {
+  font-size: 0.77rem;
+  font-weight: 760;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progress-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.progress-act-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 5px 9px;
+  font: inherit;
+  font-size: 0.69rem;
+  font-weight: 760;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease;
+}
+.progress-act-btn:hover {
+  border-color: var(--accent);
+}
+.progress-act-btn:active { transform: scale(0.95); }
+.progress-act-btn.primary {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: transparent;
+}
+.progress-act-btn.logged {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+/* Day Modal Progress Status Toggle & Quick-Fill */
+.day-progress-wrap {
+  margin-bottom: 10px;
+}
+.day-progress-hint {
+  margin-top: 7px;
+  font-size: 0.73rem;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px dashed color-mix(in srgb, var(--accent) 44%, var(--border));
+  border-radius: 10px;
+  padding: 7px 10px;
+  line-height: 1.35;
+}
+.day-progress-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+}
+.day-progress-quick-lbl {
+  font-size: 0.67rem;
+  font-weight: 750;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 2px;
+}
+.day-progress-quick-chip {
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
+  background: var(--accent-soft);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font: inherit;
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.day-progress-quick-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.backlog-start-btn {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 760;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.backlog-start-btn:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: transparent;
+}
+
+@media (min-width: 720px) and (min-height: 600px) {
+  .grid-card .progress-strip {
+    padding: 0 0 6px;
+    margin-bottom: 2px;
+  }
+  .grid-card .progress-card {
+    padding: 4px 8px;
+    flex: 0 1 auto;
+    min-width: 215px;
+    max-width: 310px;
+  }
+  .grid-card .progress-card-thumb {
+    width: 20px;
+    height: 28px;
+  }
 }
 
 .day-note-head {
