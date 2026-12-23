@@ -4360,10 +4360,11 @@
       const slot0Score = parseHueletScore(entry.grade, slot0Opt ? getOptionRating(topic, slot0Opt) : null);
       const slot0IsReading = isProgressMediaTopic(topic) && entry.status === 'reading';
       const slot0HasContent = Boolean((entry.highlight && entry.highlight.trim()) || slot0Opt || slot0Score || slot0IsReading || (entry.note && entry.note.trim()));
+      const slot0Status = (isProgressMediaTopic(topic) && (!slot0HasContent || slot0IsReading)) ? 'reading' : 'finished';
 
       modalDaySlots = [{
         id: null,
-        status: slot0IsReading ? 'reading' : 'finished',
+        status: slot0Status,
         title: entry.highlight || '',
         creator: entry.creator || '',
         releaseDate: entry.releaseDate || '',
