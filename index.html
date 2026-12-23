@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=68" />
+  <link rel="stylesheet" href="./styles.css?v=69" />
 </head>
 <body>
   <div class="app-shell">
@@ -103,6 +103,7 @@
           </div>
 
           <div id="insights-overview-pane">
+            <div id="partner-insights-slot" style="display:none;"></div>
             <div class="goal-card-wrap" id="goal-progress-wrap" style="display:none;"></div>
             <div class="kpi-grid" id="kpi-grid"></div>
             <div id="yoy-compare-slot" style="display:none;"></div>
@@ -273,6 +274,8 @@
         </div>
         <button class="close-btn" data-close="day-modal" aria-label="Close">×</button>
       </div>
+      <!-- Partner Day Peek (shown while comparing with a Partner) -->
+      <div class="partner-day-peek" id="partner-day-peek" style="display:none;"></div>
       <!-- Multi-Item Media Day Bar (Log 2+ movies/books/games/albums on the same day) -->
       <div class="day-items-bar" id="day-items-bar" style="display:none;">
         <div class="day-items-tabs" id="day-items-tabs"></div>
@@ -557,11 +560,25 @@
 
       <!-- Share Pane -->
       <div id="partner-share-pane">
-        <p class="modal-sub" style="margin-top:0;"><strong>Offline Snapshot Sharing:</strong> Packs your active topic's pixel colors into a private link to text via iMessage or WhatsApp (notes &amp; photos stay private on your device). Send a fresh link anytime you want to sync up again.</p>
+        <p class="modal-sub" style="margin-top:0;"><strong>Offline Snapshot Sharing:</strong> Packs your pixels into a private link to text via iMessage or WhatsApp. Personal notes &amp; photos always stay private on your device.</p>
         <label class="field-label" for="my-display-name">Your Name (shown to partner)</label>
         <input type="text" id="my-display-name" placeholder="e.g. Alex" style="margin-bottom:10px;" />
 
-        <label class="field-label">Your Snapshot Link</label>
+        <div class="partner-share-opts">
+          <div class="seg-tabs full" role="tablist" aria-label="Snapshot scope" style="margin-bottom:8px;">
+            <button type="button" class="seg-tab active" id="partner-scope-all" role="tab" aria-selected="true">All Topics</button>
+            <button type="button" class="seg-tab" id="partner-scope-one" role="tab" aria-selected="false">This Topic Only</button>
+          </div>
+          <label class="partner-share-check" for="partner-include-titles">
+            <input type="checkbox" id="partner-include-titles" checked />
+            <span>Include titles &amp; songs <span class="partner-share-check-sub">(movies, books, songs — notes &amp; photos stay private)</span></span>
+          </label>
+        </div>
+
+        <div class="partner-link-head">
+          <label class="field-label" style="margin:0;">Your Snapshot Link</label>
+          <span class="partner-share-summary" id="partner-share-summary"></span>
+        </div>
         <div class="partner-code-box" id="my-share-link-box">Generating...</div>
 
         <div class="btn-row">
@@ -970,6 +987,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=68"></script>
+  <script src="./app.js?v=69"></script>
 </body>
 </html>
