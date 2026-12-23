@@ -2811,6 +2811,11 @@
     const viewingPartnerLifestyle = Boolean(viewingTheirs && !isMedia);
     const pStrip = document.getElementById('partner-strip');
     const pBtn = document.getElementById('partner-btn');
+    const viewModeTabsEl = document.getElementById('view-mode-tabs');
+    const memoriesBtnEl = document.getElementById('memories-btn');
+    const posterBtnEl = document.getElementById('poster-btn');
+    const jumpTodayEl = document.getElementById('jump-today-year');
+
     if (partner) {
       const pm = computePartnerMetrics(topic, state.currentYear, partner);
       pStrip.classList.add('show');
@@ -2831,17 +2836,30 @@
       if (isMedia) {
         const mc = buildPartnerMediaComparison(topic, state.currentYear, partner);
         matchBadgeEl.textContent = `${mc.sharedMatches.length} shared · ${mc.partnerTopPicks.length} picks`;
+        if (viewingPartnerMedia) {
+          document.getElementById('grid-heading').textContent = `${state.currentYear} · ${topic.name}`;
+          document.getElementById('grid-sub-count').textContent = `You + ${partner.name}`;
+        }
       } else {
         matchBadgeEl.textContent = `${pm.overlapDays}d logged together`;
+        if (viewingPartnerLifestyle) {
+          const pSolo = computePartnerSoloStats(partner, state.currentYear);
+          document.getElementById('grid-heading').textContent = `${state.currentYear} · ${partner.name}'s ${partner.topicName}`;
+          document.getElementById('grid-sub-count').textContent = `${pluralDays(pSolo.totalLoggedDays)} logged`;
+        }
       }
       const syncTxt = formatRelativeSync(partner.savedAt);
       document.getElementById('partner-strip-legend').textContent = syncTxt || '';
-      const posterBtn = document.getElementById('partner-share-poster-btn');
-      if (posterBtn) posterBtn.style.display = isMedia ? 'none' : 'inline-flex';
     } else {
       pStrip.classList.remove('show');
       pBtn.classList.remove('active');
     }
+
+    // Hide solo-only controls when viewing Partner's Huelet or Shared Media Picks
+    if (viewModeTabsEl) viewModeTabsEl.style.display = viewingPartnerMedia ? 'none' : 'inline-flex';
+    if (memoriesBtnEl) memoriesBtnEl.style.display = viewingTheirs ? 'none' : 'inline-flex';
+    if (posterBtnEl) posterBtnEl.style.display = viewingTheirs ? 'none' : 'inline-flex';
+    if (jumpTodayEl) jumpTodayEl.style.display = (isCurrentYear || viewingTheirs) ? 'none' : 'inline-flex';
 
     renderHotStreakBanner(topic);
     renderTopicsBar();
@@ -4525,7 +4543,13 @@
         if (hsBtn) hsBtn.onclick = () => { setPartnerTab('streak'); openModal('partner-modal'); };
         if (kpiGridEl) kpiGridEl.style.display = 'none';
         if (yoySlot) { yoySlot.style.display = 'none'; yoySlot.innerHTML = ''; }
-        renderGoalCard(topic, shelfItems);
+        const goalWrap = document.getElementById('goal-progress-wrap');
+        if (isMedia && partnerViewMode === 'theirs' && goalWrap) {
+          goalWrap.style.display = 'none';
+          goalWrap.innerHTML = '';
+        } else {
+          renderGoalCard(topic, shelfItems);
+        }
       } else {
         if (partnerSlot) { partnerSlot.style.display = 'none'; partnerSlot.innerHTML = ''; }
         if (kpiGridEl) kpiGridEl.style.display = 'grid';
@@ -8299,7 +8323,6 @@
   }
 
   document.getElementById('poster-btn').onclick = () => openPosterStudio();
-  document.getElementById('partner-share-poster-btn').onclick = () => openPosterStudio({ scope: 'partner' });
 
   document.getElementById('poster-edit-song-btn').onclick = () => {
     const monthIdx = Number(document.getElementById('poster-month-select').value || 0);
