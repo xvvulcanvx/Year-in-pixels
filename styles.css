@@ -1435,6 +1435,23 @@ html[data-pixel-anim="none"] .anim-demo-dot.pop {
   filter: none;
 }
 
+.cell.has-note.has-multi.has-ring::after {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  transform: translate(-50%, -50%);
+  width: 34%;
+  height: 34%;
+  min-width: 5.5px;
+  min-height: 5.5px;
+  max-width: 9px;
+  max-height: 9px;
+}
+
+.cell.has-ring {
+  padding: 1px;
+}
+
 /* Split Partner Comparison Cell */
 .split-cell {
   width: 100%;
@@ -1488,6 +1505,12 @@ html[data-pixel-style="circle"] .cell.today .split-cell {
   box-shadow: 0 0 0 1.5px var(--today-ring);
   border-radius: 5px;
 }
+html[data-pixel-style="circle"] .cell.today .dots-container.ring-layout {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 50%;
+}
 html[data-pixel-style="circle"] .cell.invalid { opacity: 0.25; }
 
 html[data-pixel-style="circle"] .cell.has-note::after {
@@ -1505,6 +1528,14 @@ html[data-pixel-style="circle"] .cell.has-note.has-multi::after {
   transform: none;
   width: 7px;
   height: 7px;
+}
+html[data-pixel-style="circle"] .cell.has-note.has-multi.has-ring::after {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  transform: translate(-50%, -50%);
+  width: 6.5px;
+  height: 6.5px;
 }
 
 .circle-dot {
@@ -1534,6 +1565,11 @@ html[data-pixel-style="circle"] .cell.invalid .circle-dot {
   html[data-pixel-style="circle"] .circle-dot {
     width: min(86cqmin, 20px);
     height: min(86cqmin, 20px);
+  }
+  html[data-pixel-style="circle"] .dots-container.ring-layout,
+  html[data-pixel-style="circle"] .cell.today .dots-container.ring-layout {
+    width: min(94cqmin, 22px);
+    height: min(94cqmin, 22px);
   }
   html[data-pixel-style="circle"] .cell.invalid .circle-dot {
     width: 5px;
@@ -1570,14 +1606,17 @@ html[data-pixel-style="circle"] .cell.invalid .circle-dot {
   gap: 2px;
 }
 
-.dots-container[data-count="5"],
-.dots-container[data-count="6"],
-.dots-container[data-count="7"],
-.dots-container[data-count="8"],
-.dots-container[data-count="9"] {
-  --mdot: 5px;
-  grid-template-columns: repeat(3, var(--mdot));
-  gap: 1.5px;
+/* Radial ring / wreath layout for 5–9 multi-color dots */
+.dots-container.ring-layout {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.dots-container.ring-layout .mini-dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
 }
 
 .mini-dot {

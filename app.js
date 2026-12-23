@@ -2038,16 +2038,8 @@
             cell.appendChild(dot);
           } else if (validColors.length > 1) {
             cell.classList.add('filled', 'has-multi');
-            const dotsWrap = document.createElement('div');
-            dotsWrap.className = 'dots-container';
-            dotsWrap.dataset.count = String(Math.min(validColors.length, 9));
-            validColors.forEach(cid => {
-              const dot = document.createElement('span');
-              dot.className = 'mini-dot';
-              dot.style.background = optionMap[cid];
-              dotsWrap.appendChild(dot);
-            });
-            cell.appendChild(dotsWrap);
+            if (validColors.length >= 5) cell.classList.add('has-ring');
+            cell.appendChild(buildMultiDotsEl(validColors, optionMap));
           } else {
             const dot = document.createElement('span');
             dot.className = 'circle-dot';
@@ -2059,16 +2051,8 @@
             cell.style.background = optionMap[validColors[0]];
           } else if (validColors.length > 1) {
             cell.classList.add('has-multi');
-            const dotsWrap = document.createElement('div');
-            dotsWrap.className = 'dots-container';
-            dotsWrap.dataset.count = String(Math.min(validColors.length, 9));
-            validColors.forEach(cid => {
-              const dot = document.createElement('span');
-              dot.className = 'mini-dot';
-              dot.style.background = optionMap[cid];
-              dotsWrap.appendChild(dot);
-            });
-            cell.appendChild(dotsWrap);
+            if (validColors.length >= 5) cell.classList.add('has-ring');
+            cell.appendChild(buildMultiDotsEl(validColors, optionMap));
           }
         }
 
@@ -5143,9 +5127,58 @@
     if (colors.length > 1) drawPosterMultiDots(ctx, x, y, w, h, colors);
   }
 
+  const MULTI_RING_LAYOUT = {
+    5: { r: 0.31, d: 0.27 },
+    6: { r: 0.33, d: 0.25 },
+    7: { r: 0.345, d: 0.225 },
+    8: { r: 0.36, d: 0.21 },
+    9: { r: 0.37, d: 0.19 }
+  };
+
+  function buildMultiDotsEl(validColors, optionMap) {
+    const n = Math.min(validColors.length, 9);
+    const dotsWrap = document.createElement('div');
+    dotsWrap.className = n >= 5 ? 'dots-container ring-layout' : 'dots-container';
+    dotsWrap.dataset.count = String(n);
+    const ring = n >= 5 ? (MULTI_RING_LAYOUT[n] || MULTI_RING_LAYOUT[9]) : null;
+    for (let i = 0; i < n; i++) {
+      const dot = document.createElement('span');
+      dot.className = 'mini-dot';
+      dot.style.background = optionMap[validColors[i]];
+      if (ring) {
+        const angle = -Math.PI / 2 + (i * Math.PI * 2) / n;
+        const leftPct = 50 + Math.cos(angle) * ring.r * 100;
+        const topPct = 50 + Math.sin(angle) * ring.r * 100;
+        const sizePct = ring.d * 100;
+        dot.style.left = `${leftPct.toFixed(2)}%`;
+        dot.style.top = `${topPct.toFixed(2)}%`;
+        dot.style.width = `${sizePct.toFixed(2)}%`;
+        dot.style.height = `${sizePct.toFixed(2)}%`;
+      }
+      dotsWrap.appendChild(dot);
+    }
+    return dotsWrap;
+  }
+
   function drawPosterMultiDots(ctx, x, y, w, h, colors) {
     const n = Math.min(colors.length, 9);
-    const cols = n === 4 ? 2 : (n <= 3 ? n : 3);
+    if (n >= 5) {
+      const ring = MULTI_RING_LAYOUT[n] || MULTI_RING_LAYOUT[9];
+      const size = Math.min(w, h);
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const ringR = size * ring.r;
+      const rad = Math.max(1.8, (size * ring.d) / 2);
+      for (let i = 0; i < n; i++) {
+        const angle = -Math.PI / 2 + (i * Math.PI * 2) / n;
+        ctx.fillStyle = colors[i];
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(angle) * ringR, cy + Math.sin(angle) * ringR, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+    const cols = n === 4 ? 2 : n;
     const rows = Math.ceil(n / cols);
     const rad = Math.max(2.5, Math.min(w / (cols * 2.5), h / (rows * 2.5)));
     const gap = rad * 0.75;
