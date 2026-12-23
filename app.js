@@ -4120,17 +4120,21 @@
       );
       const availRuns = activeRuns.filter(r => !otherSlotTitles.has(r.normTitle));
       if (!curTitle && availRuns.length) {
-        quickEl.innerHTML = `<span class="day-progress-quick-lbl">${escapeHtml(copy.shortStatus)}:</span>`;
+        const quickLabel = isReading ? copy.shortStatus : 'Finish';
+        quickEl.innerHTML = `<span class="day-progress-quick-lbl">${escapeHtml(quickLabel)}:</span>`;
         availRuns.forEach(run => {
           const chip = document.createElement('button');
           chip.type = 'button';
           chip.className = 'day-progress-quick-chip';
           chip.textContent = `+ ${run.title}`;
-          chip.title = `Log ${copy.shortStatus.toLowerCase()} session for ${run.title}`;
+          chip.title = isReading
+            ? `Log ${copy.shortStatus.toLowerCase()} session for ${run.title}`
+            : `Finish and rate ${run.title}`;
           chip.onclick = async () => {
-            modalSlotStatus = 'reading';
-            modalHueletScore = null;
-            modalTempColors = [];
+            if (modalSlotStatus === 'reading') {
+              modalHueletScore = null;
+              modalTempColors = [];
+            }
             document.getElementById('day-highlight').value = run.title;
             if (run.creator) document.getElementById('day-creator').value = run.creator;
             if (run.releaseDate) document.getElementById('day-release-date').value = run.releaseDate;
@@ -4147,7 +4151,7 @@
             updateDayPhotoUI(meta.portrait);
             if (modalDaySlots[modalActiveSlotIdx]) {
               modalDaySlots[modalActiveSlotIdx].title = run.title;
-              modalDaySlots[modalActiveSlotIdx].status = 'reading';
+              modalDaySlots[modalActiveSlotIdx].status = modalSlotStatus;
             }
             renderDayProgressUI(topic);
             renderDayItemsBar(topic);
