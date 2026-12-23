@@ -878,6 +878,7 @@
       ],
       entries: {},
       partners: [],
+      hotStreaks: [],
       monthlySongs: {}, // monthlySongs[year][monthIndex] = { title, artist, url, platform, coverUrl }
       goals: {},        // goals[topicId][year] = number
       backlog: {}       // backlog[topicId] = [{ id, title, creator, releaseDate, coverUrl, note, addedAt }]
@@ -900,6 +901,7 @@
     if (typeof s.prefs.haptics !== 'boolean') s.prefs.haptics = true;
     if (s.prefs.lastBackupAt !== null && typeof s.prefs.lastBackupAt !== 'number') s.prefs.lastBackupAt = null;
     if (!Array.isArray(s.partners)) s.partners = [];
+    if (!Array.isArray(s.hotStreaks)) s.hotStreaks = [];
     if (!s.entries || typeof s.entries !== 'object') s.entries = {};
     if (!s.monthlySongs || typeof s.monthlySongs !== 'object') s.monthlySongs = {};
     if (!s.goals || typeof s.goals !== 'object') s.goals = {};
@@ -949,6 +951,7 @@
   let goalEditorOpen = false;
   let lastPoppedColor = '';
   let activePartnerId = null;
+  let partnerViewMode = 'theirs'; // 'theirs' (Partner Huelet / Shared Media) | 'mine'
   let deferredInstallPrompt = null;
   let hoverToken = 0;
 
@@ -2042,13 +2045,16 @@
     return `Synced ${MONTHS_ABBR[dt.getMonth()]} ${dt.getDate()}`;
   }
 
-  function packTopicForSnapshot(topic, year, includeTitles) {
+  function packTopicForSnapshot(topic, year, includeTitles, includeReviews) {
     const yearData = (state.entries[topic.id] || {})[year] || {};
     const optIdx = {};
     topic.options.forEach((o, i) => { optIdx[o.id] = i; });
     const d = {};
     const r = {};
     const h = {};
+    const rv = {};
+    const exMap = {};
+    const isMedia = isMediaTopic(topic);
     const isProgress = isProgressMediaTopic(topic);
 
     Object.entries(yearData).forEach(([dk, entry]) => {
@@ -2062,16 +2068,27 @@
         r[dk] = 2; // Active in-progress (no final score yet)
       }
       if (includeTitles) {
-        const titles = [];
-        if (entry.highlight && entry.highlight.trim()) titles.push(entry.highlight.trim());
-        if (Array.isArray(entry.extras)) {
-          entry.extras.forEach(ex => {
-            if (ex && ex.title && ex.title.trim()) titles.push(ex.title.trim());
-          });
+        if (entry.highlight && entry.highlight.trim()) {
+          h[dk] = entry.highlight.trim().slice(0, 48);
         }
-        if (titles.length) {
-          h[dk] = titles.join(' + ').slice(0, 48);
-        }
+      }
+      if (isMedia && includeReviews && !isReadingDay && entry.note && entry.note.trim()) {
+        rv[dk] = entry.note.trim().replace(/\s+/g, ' ').slice(0, 180);
+      }
+      if (isMedia && includeTitles && Array.isArray(entry.extras) && entry.extras.length) {
+        const packedEx = [];
+        entry.extras.forEach(ex => {
+          if (!ex || !(ex.title && ex.title.trim()) || ex.status === 'reading') return;
+          const eOptId = (ex.optId && optIdx[ex.optId] !== undefined)
+            ? ex.optId
+            : (ex.score ? findOptionIdForScore(topic, ex.score) : null);
+          const eIdx = (eOptId && optIdx[eOptId] !== undefined) ? optIdx[eOptId] : -1;
+          const eRev = (includeReviews && ex.note && ex.note.trim())
+            ? ex.note.trim().replace(/\s+/g, ' ').slice(0, 160)
+            : '';
+          packedEx.push(eRev ? [ex.title.trim().slice(0, 48), eIdx, eRev] : [ex.title.trim().slice(0, 48), eIdx]);
+        });
+        if (packedEx.length) exMap[dk] = packedEx;
       }
     });
 
@@ -2084,19 +2101,22 @@
     };
     if (Object.keys(r).length) packed.r = r;
     if (includeTitles && Object.keys(h).length) packed.h = h;
+    if (isMedia && includeReviews && Object.keys(rv).length) packed.rv = rv;
+    if (isMedia && includeTitles && Object.keys(exMap).length) packed.ex = exMap;
     return packed;
   }
 
   async function encodePartnerSnapshot(topic, year, displayName, opts = {}) {
     const scope = opts.scope === 'one' ? 'one' : 'all';
     const includeTitles = opts.includeTitles !== false;
+    const includeReviews = opts.includeReviews !== false;
     const topicsToPack = scope === 'all'
       ? state.topics.filter(t => {
           const yd = (state.entries[t.id] || {})[year] || {};
           return t.id === topic.id || Object.keys(yd).length > 0;
         })
       : [topic];
-    const packedTopics = topicsToPack.map(t => packTopicForSnapshot(t, year, includeTitles));
+    const packedTopics = topicsToPack.map(t => packTopicForSnapshot(t, year, includeTitles, includeReviews));
     const totalDays = packedTopics.reduce((sum, pt) => sum + Object.keys(pt.d || {}).length + Object.keys(pt.r || {}).filter(k => pt.r[k] === 2).length, 0);
 
     const payload = {
@@ -2105,6 +2125,7 @@
       y: year,
       t: topic.name.slice(0, 28),
       ht: includeTitles ? 1 : 0,
+      hr: includeReviews ? 1 : 0,
       topics: packedTopics
     };
     const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
@@ -2120,7 +2141,7 @@
       } catch (e) {}
     }
     if (!code) code = 'YIP2_' + bytesToBase64Url(jsonBytes);
-    return { code, topicCount: packedTopics.length, totalDays, includeTitles };
+    return { code, topicCount: packedTopics.length, totalDays, includeTitles, includeReviews };
   }
 
   async function decodePartnerSnapshot(rawInput) {
@@ -2155,7 +2176,9 @@
         options: (Array.isArray(tp.o) ? tp.o : []).map(([label, color], i) => ({ id: 'po_' + i, label, color })),
         days: (tp.d && typeof tp.d === 'object') ? tp.d : {},
         readingDays: (tp.r && typeof tp.r === 'object') ? tp.r : {},
-        titles: (tp.h && typeof tp.h === 'object') ? tp.h : {}
+        titles: (tp.h && typeof tp.h === 'object') ? tp.h : {},
+        reviews: (tp.rv && typeof tp.rv === 'object') ? tp.rv : {},
+        extrasByDay: (tp.ex && typeof tp.ex === 'object') ? tp.ex : {}
       }));
       const primary = normalizedTopics.find(x => x.topicName.toLowerCase() === (p.t || '').toLowerCase()) || normalizedTopics[0];
       return {
@@ -2166,10 +2189,13 @@
         mediaType: primary.mediaType,
         multi: primary.multi,
         includeTitles: Boolean(p.ht),
+        includeReviews: Boolean(p.hr),
         options: primary.options,
         days: primary.days,
         readingDays: primary.readingDays,
         titles: primary.titles,
+        reviews: primary.reviews,
+        extrasByDay: primary.extrasByDay,
         topics: normalizedTopics,
         savedAt: Date.now()
       };
@@ -2221,14 +2247,311 @@
         options: hit.options || [],
         days: hit.days || {},
         readingDays: hit.readingDays || {},
-        titles: hit.titles || {}
+        titles: hit.titles || {},
+        reviews: hit.reviews || {},
+        extrasByDay: hit.extrasByDay || {}
       };
     }
     return {
       ...partner,
       readingDays: partner.readingDays || {},
-      titles: partner.titles || {}
+      titles: partner.titles || {},
+      reviews: partner.reviews || {},
+      extrasByDay: partner.extrasByDay || {}
     };
+  }
+
+  function computePartnerSoloStats(pView, year) {
+    const counts = {};
+    (pView.options || []).forEach(o => { counts[o.id] = 0; });
+    const monthlyCounts = new Array(12).fill(0);
+    let totalLoggedDays = 0, bestStreak = 0, run = 0;
+    for (let m = 0; m < 12; m++) {
+      for (let d = 1; d <= 31; d++) {
+        if (!isValidDate(year, m, d)) continue;
+        const dk = formatDateKey(m, d);
+        const idxs = (pView.days && pView.days[dk]) || [];
+        const rFlag = pView.readingDays ? pView.readingDays[dk] : 0;
+        if (idxs.length > 0 || rFlag) {
+          totalLoggedDays++;
+          monthlyCounts[m]++;
+          if (!rFlag) {
+            idxs.forEach(i => {
+              const o = pView.options[i];
+              if (o) counts[o.id] = (counts[o.id] || 0) + 1;
+            });
+          }
+          run++;
+          if (run > bestStreak) bestStreak = run;
+        } else {
+          run = 0;
+        }
+      }
+    }
+    return { counts, totalLoggedDays, totalPossibleDays: daysInYear(year), bestStreak, monthlyCounts };
+  }
+
+  function buildPartnerMediaComparison(topic, year, partnerView) {
+    const myItems = collectShelfItems(topic, year);
+    const myMap = new Map();
+    myItems.forEach(it => {
+      if (!it.hasExplicitTitle) return;
+      const norm = it.title.trim().toLowerCase();
+      if (!norm) return;
+      const score = parseHueletScore(it.grade, it.rating);
+      myMap.set(norm, {
+        title: it.title.trim(),
+        score,
+        review: (it.note || '').trim(),
+        photoKey: it.photoKey || null,
+        coverUrl: it.coverUrl || '',
+        dateKey: it.latestDateKey
+      });
+    });
+
+    const pMap = new Map();
+    const parsePartnerOptScore = (optIdx) => {
+      if (optIdx === undefined || optIdx === null || optIdx < 0) return null;
+      const o = (partnerView.options || [])[optIdx];
+      if (!o) return null;
+      const m = String(o.label || '').match(/(\d(?:\.\d)?)\s*\/\s*5/);
+      if (m) return Number(m[1]);
+      if ((partnerView.options || []).length === 5) return 5 - optIdx;
+      return null;
+    };
+
+    const allKeys = new Set([
+      ...Object.keys(partnerView.days || {}),
+      ...Object.keys(partnerView.titles || {}),
+      ...Object.keys(partnerView.extrasByDay || {})
+    ]);
+    Array.from(allKeys).sort().forEach(dk => {
+      const rFlag = partnerView.readingDays ? partnerView.readingDays[dk] : 0;
+      const idxs = (partnerView.days && partnerView.days[dk]) || [];
+      const rawTitle = (partnerView.titles && partnerView.titles[dk]) ? String(partnerView.titles[dk]).trim() : '';
+      const rawRev = (partnerView.reviews && partnerView.reviews[dk]) ? String(partnerView.reviews[dk]).trim() : '';
+      if (rawTitle && rFlag !== 2) {
+        const sc = parsePartnerOptScore(idxs[0]);
+        const norm = rawTitle.toLowerCase();
+        const prev = pMap.get(norm);
+        if (!prev || (!rFlag && sc !== null) || rawRev) {
+          pMap.set(norm, {
+            title: rawTitle,
+            score: sc !== null ? sc : (prev ? prev.score : null),
+            review: rawRev || (prev ? prev.review : ''),
+            dateKey: dk
+          });
+        }
+      }
+      const exList = (partnerView.extrasByDay && partnerView.extrasByDay[dk]) || [];
+      exList.forEach(arr => {
+        if (!Array.isArray(arr) || !arr[0]) return;
+        const et = String(arr[0]).trim();
+        const esc = parsePartnerOptScore(arr[1]);
+        const erv = arr[2] ? String(arr[2]).trim() : '';
+        if (!et) return;
+        pMap.set(et.toLowerCase(), { title: et, score: esc, review: erv, dateKey: dk });
+      });
+    });
+
+    const sharedMatches = [];
+    const partnerTopPicks = [];
+    let myScoreSum = 0, myScoreN = 0, pScoreSum = 0, pScoreN = 0;
+    myMap.forEach(m => { if (m.score) { myScoreSum += m.score; myScoreN++; } });
+    pMap.forEach(p => { if (p.score) { pScoreSum += p.score; pScoreN++; } });
+
+    pMap.forEach((pItem, norm) => {
+      if (myMap.has(norm)) {
+        const mItem = myMap.get(norm);
+        const diff = (mItem.score !== null && pItem.score !== null) ? Math.abs(mItem.score - pItem.score) : null;
+        let tagText = 'Both Logged';
+        let tagClass = '';
+        if (mItem.score === 5 && pItem.score === 5) { tagText = '★ Both 5/5'; tagClass = 'both-five'; }
+        else if (diff === 0) { tagText = 'Agreed!'; tagClass = 'both-five'; }
+        else if (diff === 1) { tagText = 'Close · 1★ apart'; tagClass = ''; }
+        else if (diff !== null && diff >= 2) { tagText = `Hot Take · ${diff}★ apart`; tagClass = 'hot-take'; }
+        sharedMatches.push({
+          title: mItem.title,
+          myScore: mItem.score,
+          myReview: mItem.review,
+          partnerScore: pItem.score,
+          partnerReview: pItem.review,
+          photoKey: mItem.photoKey,
+          coverUrl: mItem.coverUrl,
+          diff,
+          tagText,
+          tagClass
+        });
+      } else if (pItem.score >= 4) {
+        partnerTopPicks.push(pItem);
+      }
+    });
+
+    sharedMatches.sort((a, b) => ((b.myScore || 0) + (b.partnerScore || 0)) - ((a.myScore || 0) + (a.partnerScore || 0)));
+    partnerTopPicks.sort((a, b) => (b.score - a.score) || b.dateKey.localeCompare(a.dateKey));
+
+    return {
+      sharedMatches,
+      partnerTopPicks,
+      partnerTotalTitles: pMap.size,
+      myAvgScore: myScoreN ? (myScoreSum / myScoreN).toFixed(1) : null,
+      partnerAvgScore: pScoreN ? (pScoreSum / pScoreN).toFixed(1) : null
+    };
+  }
+
+  // =========================================================
+  // HOT STREAK ENGINE (Partner Accountability Pact + 1-Time Save)
+  // =========================================================
+  function computeHotStreakState(pact) {
+    const topic = state.topics.find(t => t.id === pact.topicId)
+      || state.topics.find(t => t.name.toLowerCase() === (pact.topicName || '').toLowerCase());
+    const rawPartner = state.partners.find(p => p.id === pact.partnerId)
+      || state.partners.find(p => p.name.toLowerCase() === (pact.partnerName || '').toLowerCase());
+    const pView = (rawPartner && topic) ? getPartnerTopicView(rawPartner, topic) : null;
+
+    const now = new Date();
+    const todayYear = now.getFullYear();
+    const todayKey = formatDateKey(now.getMonth(), now.getDate());
+    const evalYear = pView ? pView.year : state.currentYear;
+
+    if (!topic || !pView) {
+      return {
+        streak: 0, bestStreak: 0, saveUsed: false, atRisk: false, canSaveToday: false,
+        youDoneToday: false, partnerDoneToday: false, evalYear,
+        partnerName: pact.partnerName || 'Partner', topicName: pact.topicName || 'Topic',
+        missingPartner: !pView
+      };
+    }
+
+    const myYearData = (state.entries[topic.id] || {})[evalYear] || {};
+    const validIds = new Set(topic.options.map(o => o.id));
+    const isProgress = isProgressMediaTopic(topic);
+
+    const didYouLog = (dk) => {
+      const e = myYearData[dk];
+      if (!e) return false;
+      if ((e.colors || []).some(cid => validIds.has(cid))) return true;
+      if (isProgress && e.status === 'reading') return true;
+      if (Array.isArray(e.extras) && e.extras.some(ex => ex && (ex.status === 'reading' || ex.score || (ex.optId && validIds.has(ex.optId))))) return true;
+      return false;
+    };
+    const didPartnerLog = (dk) => {
+      if ((pView.days && pView.days[dk] && pView.days[dk].length > 0)) return true;
+      if (pView.readingDays && pView.readingDays[dk]) return true;
+      return false;
+    };
+
+    // Determine end day: Today if current year, else latest logged day by either partner in evalYear
+    let endDate = new Date(todayYear, now.getMonth(), now.getDate());
+    if (evalYear !== todayYear) {
+      let latestDk = '';
+      for (let m = 0; m < 12; m++) {
+        for (let d = 1; d <= 31; d++) {
+          if (!isValidDate(evalYear, m, d)) continue;
+          const dk = formatDateKey(m, d);
+          if (didYouLog(dk) || didPartnerLog(dk)) latestDk = dk;
+        }
+      }
+      if (!latestDk) {
+        return {
+          streak: 0, bestStreak: 0, saveUsed: false, atRisk: false, canSaveToday: false,
+          youDoneToday: false, partnerDoneToday: false, evalYear,
+          partnerName: pView.name, topicName: topic.name, missingPartner: false
+        };
+      }
+      const lp = parseDateKey(latestDk);
+      endDate = new Date(evalYear, lp.monthIndex, lp.day);
+    }
+
+    const startDate = new Date(evalYear, 0, 1);
+    const days = [];
+    for (let cur = new Date(startDate); cur <= endDate; cur.setDate(cur.getDate() + 1)) {
+      const dk = formatDateKey(cur.getMonth(), cur.getDate());
+      days.push({ dk, you: didYouLog(dk), partner: didPartnerLog(dk) });
+    }
+
+    // Walk forward enforcing exact 1-time Save rule:
+    // - Missing 1 day can be redeemed by BOTH logging the very next day (uses the 1-time Save).
+    // - Missing 2 days in a row, OR missing again after Save is already used, resets streak to 0.
+    let streak = 0;
+    let bestStreak = 0;
+    let saveUsed = false;
+    let atRisk = false;
+    let canSaveToday = false;
+    let pendingMiss = false;
+
+    for (let i = 0; i < days.length; i++) {
+      const cur = days[i];
+      const isLastDay = (i === days.length - 1);
+      const both = cur.you && cur.partner;
+
+      if (both) {
+        if (pendingMiss) {
+          // Redeemed yesterday's 1-day miss using the 1-time Save!
+          saveUsed = true;
+          pendingMiss = false;
+        }
+        streak++;
+        if (streak > bestStreak) bestStreak = streak;
+      } else if (isLastDay) {
+        // Current day still open until midnight: don't reset yet!
+        if (pendingMiss && streak > 0) {
+          atRisk = true;
+          canSaveToday = true;
+        }
+      } else {
+        // Past completed day where at least one partner missed
+        if (streak === 0) {
+          pendingMiss = false;
+          saveUsed = false;
+        } else if (!pendingMiss && !saveUsed) {
+          // First miss while save is available: give 1-day redemption window on the very next day!
+          pendingMiss = true;
+        } else {
+          // Second consecutive miss OR save already spent -> full reset to 0!
+          streak = 0;
+          saveUsed = false;
+          pendingMiss = false;
+        }
+      }
+    }
+
+    const lastDay = days[days.length - 1] || { you: false, partner: false };
+    return {
+      streak,
+      bestStreak,
+      saveUsed,
+      atRisk,
+      canSaveToday,
+      youDoneToday: lastDay.you,
+      partnerDoneToday: lastDay.partner,
+      evalYear,
+      partnerName: pView.name,
+      topicName: topic.name,
+      missingPartner: false
+    };
+  }
+
+  async function sendHotStreakNudge(pact, hs) {
+    const who = hs.partnerName || pact.partnerName || 'Partner';
+    const tName = hs.topicName || pact.topicName || 'Huelet';
+    const msg = hs.atRisk
+      ? `⚠️ Hey ${who}! Our ${hs.streak}-day ${tName} Hot Streak on Huelet is at risk — log today to use our 1-time Save and keep it alive! 🔥`
+      : (hs.streak > 0
+        ? `🔥 Hey ${who}! Keep our ${hs.streak}-day ${tName} Hot Streak going on Huelet — drop your pixel today!`
+        : `🔥 Hey ${who}! Let's kick off our ${tName} Hot Streak on Huelet today — drop your first pixel!`);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${tName} Hot Streak on Huelet`, text: msg });
+        return;
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try {
+      await navigator.clipboard.writeText(msg);
+      showToast(`Nudge copied for ${who} — paste in iMessage or WhatsApp!`);
+    } catch (e) {
+      showToast(msg);
+    }
   }
 
   function findMatchingLocalTopicForPartner(partner) {
@@ -2483,52 +2806,82 @@
     updateBackupNudgeDot();
 
     const partner = getActivePartner(topic);
+    const viewingTheirs = Boolean(partner && partnerViewMode === 'theirs');
+    const viewingPartnerMedia = Boolean(viewingTheirs && isMedia);
+    const viewingPartnerLifestyle = Boolean(viewingTheirs && !isMedia);
     const pStrip = document.getElementById('partner-strip');
     const pBtn = document.getElementById('partner-btn');
     if (partner) {
       const pm = computePartnerMetrics(topic, state.currentYear, partner);
       pStrip.classList.add('show');
       pBtn.classList.add('active');
-      document.getElementById('partner-strip-name').textContent = `You + ${partner.name}`;
-      document.getElementById('partner-strip-match').textContent =
-        pm.vibeMatch !== null
-          ? `${pm.vibeMatch}% match · ${pm.sharedStreak}d streak`
-          : `${pm.overlapDays} shared days`;
+      document.getElementById('partner-strip-name').textContent = isMedia
+        ? `You + ${partner.name}`
+        : (viewingPartnerLifestyle ? `${partner.name}'s Huelet` : `You + ${partner.name}`);
+      const mineBtn = document.getElementById('partner-view-mine');
+      const theirsBtn = document.getElementById('partner-view-theirs');
+      if (mineBtn && theirsBtn) {
+        mineBtn.classList.toggle('active', !viewingTheirs);
+        theirsBtn.classList.toggle('active', viewingTheirs);
+        mineBtn.setAttribute('aria-selected', String(!viewingTheirs));
+        theirsBtn.setAttribute('aria-selected', String(viewingTheirs));
+        theirsBtn.textContent = isMedia ? 'Shared & Picks' : `${partner.name}'s Huelet`;
+      }
+      const matchBadgeEl = document.getElementById('partner-strip-match');
+      if (isMedia) {
+        const mc = buildPartnerMediaComparison(topic, state.currentYear, partner);
+        matchBadgeEl.textContent = `${mc.sharedMatches.length} shared · ${mc.partnerTopPicks.length} picks`;
+      } else {
+        matchBadgeEl.textContent = `${pm.overlapDays}d logged together`;
+      }
       const syncTxt = formatRelativeSync(partner.savedAt);
-      document.getElementById('partner-strip-legend').textContent =
-        `Left: You · Right: ${partner.name}${syncTxt ? ` · ${syncTxt}` : ''}`;
+      document.getElementById('partner-strip-legend').textContent = syncTxt || '';
+      const posterBtn = document.getElementById('partner-share-poster-btn');
+      if (posterBtn) posterBtn.style.display = isMedia ? 'none' : 'inline-flex';
     } else {
       pStrip.classList.remove('show');
       pBtn.classList.remove('active');
     }
 
+    renderHotStreakBanner(topic);
     renderTopicsBar();
-    renderLegend(topic, stats);
+    renderLegend(topic, stats, viewingPartnerLifestyle ? partner : null);
     renderActiveProgressStrip(topic);
     const gridEl = document.getElementById('pixel-grid');
     const monthEl = document.getElementById('month-view');
     const shelfEl = document.getElementById('media-shelf');
+    const mediaCompareEl = document.getElementById('partner-media-compare');
     const gridCardEl = gridEl.closest('.grid-card');
     hideHoverCard();
 
-    if (isMedia && viewMode === 'shelf') {
+    if (viewingPartnerMedia && mediaCompareEl) {
       gridEl.style.display = 'none';
       monthEl.classList.remove('open');
-      shelfEl.classList.add('open');
+      shelfEl.classList.remove('open');
+      mediaCompareEl.style.display = 'flex';
       if (gridCardEl) gridCardEl.classList.add('shelf-mode');
-      renderMediaShelf(topic, shelfItems);
-    } else if (viewMode === 'month') {
-      gridEl.style.display = 'none';
-      shelfEl.classList.remove('open');
-      monthEl.classList.add('open');
-      if (gridCardEl) gridCardEl.classList.remove('shelf-mode');
-      renderMonthView(topic, partner);
+      renderPartnerMediaCompare(topic, partner);
     } else {
-      gridEl.style.display = 'grid';
-      monthEl.classList.remove('open');
-      shelfEl.classList.remove('open');
-      if (gridCardEl) gridCardEl.classList.remove('shelf-mode');
-      renderGrid(topic, partner);
+      if (mediaCompareEl) { mediaCompareEl.style.display = 'none'; mediaCompareEl.innerHTML = ''; }
+      if (isMedia && viewMode === 'shelf') {
+        gridEl.style.display = 'none';
+        monthEl.classList.remove('open');
+        shelfEl.classList.add('open');
+        if (gridCardEl) gridCardEl.classList.add('shelf-mode');
+        renderMediaShelf(topic, shelfItems);
+      } else if (viewMode === 'month') {
+        gridEl.style.display = 'none';
+        shelfEl.classList.remove('open');
+        monthEl.classList.add('open');
+        if (gridCardEl) gridCardEl.classList.remove('shelf-mode');
+        renderMonthView(topic, viewingPartnerLifestyle ? partner : null);
+      } else {
+        gridEl.style.display = 'grid';
+        monthEl.classList.remove('open');
+        shelfEl.classList.remove('open');
+        if (gridCardEl) gridCardEl.classList.remove('shelf-mode');
+        renderGrid(topic, viewingPartnerLifestyle ? partner : null);
+      }
     }
     renderInsights(topic, stats, shelfItems, partner);
   }
@@ -2618,9 +2971,44 @@
     if (topicsBarEl.parentElement) topicsRo.observe(topicsBarEl.parentElement);
   }
 
-  function renderLegend(topic, stats) {
+  function renderLegend(topic, stats, viewingPartner = null) {
     const container = document.getElementById('legend-items');
     const card = document.getElementById('legend-card');
+    const editBtn = document.getElementById('edit-topic-btn');
+    const paintBar = document.getElementById('paint-bar');
+    const hint = document.getElementById('mode-hint');
+    const clearPaint = document.getElementById('clear-paint-btn');
+
+    if (viewingPartner) {
+      quickPaintOptionId = null;
+      document.getElementById('active-topic-label').textContent = `${viewingPartner.name}'s ${viewingPartner.topicName}`;
+      document.getElementById('active-topic-mode').style.display = viewingPartner.multi ? 'inline-block' : 'none';
+      if (editBtn) editBtn.style.display = 'none';
+      const pSolo = computePartnerSoloStats(viewingPartner, state.currentYear);
+      container.innerHTML = '';
+      container.classList.toggle('compact-2col', (viewingPartner.options || []).length > 5);
+      (viewingPartner.options || []).forEach(opt => {
+        const chip = document.createElement('div');
+        chip.className = 'legend-chip';
+        chip.style.cursor = 'default';
+        chip.title = opt.label;
+        const count = pSolo.counts[opt.id] || 0;
+        chip.innerHTML = `
+          <span class="legend-chip-left">
+            <span class="legend-swatch" style="background:${opt.color}"></span>
+            <span class="legend-chip-label">${escapeHtml(opt.label)}</span>
+          </span>
+          <span class="legend-chip-count">${count}</span>
+        `;
+        container.appendChild(chip);
+      });
+      paintBar.classList.remove('active');
+      hint.textContent = `Viewing ${viewingPartner.name}'s Color Key · Tap any day to inspect`;
+      clearPaint.style.display = 'none';
+      return;
+    }
+
+    if (editBtn) editBtn.style.display = '';
     const inShelf = isMediaTopic(topic) && viewMode === 'shelf';
     if (inShelf) quickPaintOptionId = null;
     container.innerHTML = '';
@@ -2652,10 +3040,6 @@
       container.appendChild(chip);
     });
 
-    const paintBar = document.getElementById('paint-bar');
-    const hint = document.getElementById('mode-hint');
-    const clearPaint = document.getElementById('clear-paint-btn');
-
     if (inShelf) {
       card.classList.remove('painting');
       paintBar.classList.toggle('active', shelfFilterOptId !== 'all');
@@ -2679,6 +3063,168 @@
       hint.textContent = 'Tap a day to log • Tap a color to Quick-Paint';
       clearPaint.style.display = 'none';
     }
+  }
+
+  function renderHotStreakBanner(topic) {
+    const banner = document.getElementById('hot-streak-banner');
+    if (!banner) return;
+    const pact = (state.hotStreaks || []).find(
+      hs => hs.topicId === topic.id || (hs.topicName || '').toLowerCase() === topic.name.toLowerCase()
+    );
+    if (!pact) {
+      banner.style.display = 'none';
+      banner.innerHTML = '';
+      return;
+    }
+    const hs = computeHotStreakState(pact);
+    banner.className = 'hot-streak-banner' + (hs.atRisk ? ' at-risk' : '');
+    const saveBadge = hs.atRisk
+      ? `<span class="hot-streak-pill risk">⚠️ Save Needed Today!</span>`
+      : (hs.saveUsed
+        ? `<span class="hot-streak-pill save-used">🛡️ Save Used</span>`
+        : `<span class="hot-streak-pill save-ready">🛡️ 1-Time Save Ready</span>`);
+    const youPill = `<span class="hot-streak-pill ${hs.youDoneToday ? 'done' : ''}">You ${hs.youDoneToday ? '✓' : '○'}</span>`;
+    const pPill = `<span class="hot-streak-pill ${hs.partnerDoneToday ? 'done' : ''}">${escapeHtml(hs.partnerName.split(' ')[0])} ${hs.partnerDoneToday ? '✓' : '○'}</span>`;
+
+    banner.innerHTML = `
+      <div class="hot-streak-left">
+        <span class="hot-streak-count">🔥 ${hs.streak}d Hot Streak</span>
+        ${youPill}
+        ${pPill}
+        ${saveBadge}
+      </div>
+      <div class="hot-streak-actions">
+        <button type="button" class="hot-streak-nudge-btn" id="banner-nudge-btn">Nudge ${escapeHtml(hs.partnerName.split(' ')[0])}</button>
+      </div>
+    `;
+    banner.style.display = 'flex';
+    banner.querySelector('#banner-nudge-btn').onclick = () => sendHotStreakNudge(pact, hs);
+  }
+
+  let mediaCompareSeq = 0;
+
+  async function renderPartnerMediaCompare(topic, partner) {
+    const wrap = document.getElementById('partner-media-compare');
+    if (!wrap) return;
+    const seq = ++mediaCompareSeq;
+    const meta = MEDIA_META[topic.mediaType || 'movie'] || MEDIA_META.movie;
+    const mc = buildPartnerMediaComparison(topic, state.currentYear, partner);
+    const myName = (state.prefs.displayName || 'You').trim() || 'You';
+    const backlogSet = new Set(getTopicBacklog(topic.id).map(b => (b.title || '').trim().toLowerCase()));
+
+    const covers = await Promise.all(
+      mc.sharedMatches.map(m => (m.photoKey && PhotoVault.keys.has(m.photoKey) ? PhotoVault.get(m.photoKey) : Promise.resolve(m.coverUrl || '')))
+    );
+    if (seq !== mediaCompareSeq) return;
+
+    const scorePillHtml = (score) => {
+      if (!score) return `<span class="partner-match-score" style="background:var(--surface-2);color:var(--muted);">No score</span>`;
+      const bg = getHueletScoreColor(score);
+      return `<span class="partner-match-score" style="background:${bg};color:${contrastTextColor(bg)};">${score}/5</span>`;
+    };
+
+    let html = '';
+
+    // Section 1: Shared Titles (Match Cards comparing grades + reviews!)
+    html += `<div>`;
+    html += `
+      <div class="partner-media-section-head">
+        <span class="partner-media-section-title">Shared ${escapeHtml(meta.nounPlural)} (${mc.sharedMatches.length})</span>
+        ${mc.myAvgScore && mc.partnerAvgScore ? `<span style="font-size:0.71rem;color:var(--muted);">Avg: <strong>${escapeHtml(myName)} ${mc.myAvgScore}★</strong> · <strong>${escapeHtml(partner.name)} ${mc.partnerAvgScore}★</strong></span>` : ''}
+      </div>
+    `;
+
+    if (!mc.sharedMatches.length) {
+      const noTitlesHint = !partner.includeTitles && mc.partnerTotalTitles === 0
+        ? `Ask ${escapeHtml(partner.name)} to enable <strong>Include titles &amp; songs</strong> when sharing their link!`
+        : `No matching ${meta.nounPlural.toLowerCase()} yet in ${state.currentYear} — grab one of ${escapeHtml(partner.name)}'s top picks below!`;
+      html += `<div class="empty-state" style="padding:18px 12px;">${noTitlesHint}</div>`;
+    } else {
+      html += `<div class="partner-match-list">`;
+      mc.sharedMatches.forEach((m, idx) => {
+        const cSrc = covers[idx] || '';
+        const sq = !meta.portrait ? ' square' : '';
+        const thumb = cSrc
+          ? `<img class="partner-match-thumb${sq}" src="${escapeHtml(cSrc)}" alt="" />`
+          : `<div class="partner-match-thumb placeholder${sq}">${escapeHtml(m.title.slice(0, 2).toUpperCase())}</div>`;
+        html += `
+          <div class="partner-match-card">
+            <div class="partner-match-top">
+              ${thumb}
+              <div class="partner-match-title-wrap">
+                <div class="partner-match-title" title="${escapeHtml(m.title)}">${escapeHtml(m.title)}</div>
+                <span class="partner-match-tag ${m.tagClass}">${escapeHtml(m.tagText)}</span>
+              </div>
+            </div>
+            <div class="partner-match-cols">
+              <div class="partner-match-side">
+                <div class="partner-match-side-head">
+                  <span class="partner-match-who">${escapeHtml(myName)}</span>
+                  ${scorePillHtml(m.myScore)}
+                </div>
+                <div class="partner-match-review${m.myReview ? '' : ' empty'}">${m.myReview ? `"${escapeHtml(m.myReview)}"` : 'No review written'}</div>
+              </div>
+              <div class="partner-match-side">
+                <div class="partner-match-side-head">
+                  <span class="partner-match-who">${escapeHtml(partner.name)}</span>
+                  ${scorePillHtml(m.partnerScore)}
+                </div>
+                <div class="partner-match-review${m.partnerReview ? '' : ' empty'}">${m.partnerReview ? `"${escapeHtml(m.partnerReview)}"` : 'No review shared'}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+      html += `</div>`;
+    }
+    html += `</div>`;
+
+    // Section 2: Partner's Top Picks (4-5/5 titles you haven't logged yet!)
+    if (mc.partnerTopPicks.length) {
+      html += `<div>`;
+      html += `
+        <div class="partner-media-section-head">
+          <span class="partner-media-section-title">${escapeHtml(partner.name)}'s Top Picks (${mc.partnerTopPicks.length})</span>
+          <span style="font-size:0.7rem;color:var(--muted);">Rated 4–5/5 · Not on your shelf yet</span>
+        </div>
+        <div class="partner-rec-list">
+      `;
+      mc.partnerTopPicks.forEach((rec, rIdx) => {
+        const alreadyInBacklog = backlogSet.has(rec.title.toLowerCase());
+        html += `
+          <div class="partner-rec-row">
+            <div class="partner-rec-body">
+              <div class="partner-rec-title">
+                <span>${escapeHtml(rec.title)}</span>
+                ${scorePillHtml(rec.score)}
+              </div>
+              ${rec.review ? `<div class="partner-rec-review">"${escapeHtml(rec.review)}"</div>` : ''}
+            </div>
+            <button type="button" class="partner-rec-add-btn${alreadyInBacklog ? ' added' : ''}" data-rec-idx="${rIdx}" ${alreadyInBacklog ? 'disabled' : ''}>
+              ${alreadyInBacklog ? '✓ On List' : `+ ${escapeHtml(meta.backlogLabel)}`}
+            </button>
+          </div>
+        `;
+      });
+      html += `</div></div>`;
+    }
+
+    wrap.innerHTML = html;
+    wrap.querySelectorAll('.partner-rec-add-btn:not(.added)').forEach(btn => {
+      btn.onclick = () => {
+        const rec = mc.partnerTopPicks[Number(btn.dataset.recIdx)];
+        if (!rec) return;
+        addBacklogItem(topic.id, {
+          title: rec.title,
+          note: `Recommended by ${partner.name} (${rec.score}/5)`
+        });
+        btn.textContent = '✓ On List';
+        btn.classList.add('added');
+        btn.disabled = true;
+        hapticTap(8);
+        showToast(`Added "${rec.title}" to ${meta.backlogLabel}!`);
+      };
+    });
   }
 
   let progressStripSeq = 0;
@@ -2856,31 +3402,66 @@
         if (entry.note && entry.note.trim()) tooltipParts.push(`"${entry.note.trim().slice(0, 80)}"`);
         if (hasPhoto) tooltipParts.push('[Cover / Photo]');
 
-        let partnerHasData = false;
+        // When viewing Partner's Huelet on Mood / Habits, render their FULL pixels with their colors (not cramped split halves!)
         if (partner) {
           const pDet = getPartnerDayDetails(partner, dateKey, activeTheme);
+          const pAtoms = [];
+          if (pDet && pDet.opts.length) {
+            pDet.opts.forEach(o => pAtoms.push({ color: pDet.isReadingSoft ? getSoftReadingColor(o.color, activeTheme) : o.color, baseColor: o.color, tone: pDet.isReadingSoft ? 'soft' : 'full', title: pDet.title }));
+          } else if (pDet && pDet.isInProgress) {
+            pAtoms.push({ color: pDet.primaryColor, baseColor: activeTheme.accent, tone: 'progress', title: pDet.title });
+          }
+          cell.className = 'cell';
+          cell.setAttribute('role', 'gridcell');
+          if (state.currentYear === todayYear && dateKey === todayKey) cell.classList.add('today');
+          if (pDet && pDet.title) cell.classList.add('has-note');
+
+          const pTip = [`${MONTHS_ABBR[m]} ${day}, ${state.currentYear}`];
           if (pDet && pDet.hasActivity) {
-            partnerHasData = true;
-            const pLbl = pDet.opts.length
-              ? pDet.opts.map(o => o.label).join(', ')
-              : (partner.mediaType === 'game' ? 'Playing' : 'Reading');
-            tooltipParts.push(`${partner.name}: ${pLbl}${pDet.title ? ` — ${pDet.title}` : ''}`);
+            const pLbl = pDet.opts.length ? pDet.opts.map(o => o.label).join(', ') : 'In Progress';
+            pTip.push(`${partner.name}: ${pLbl}${pDet.title ? ` · ${pDet.title}` : ''}`);
+          } else {
+            pTip.push(`${partner.name}: Not logged`);
           }
 
-          const split = document.createElement('div');
-          split.className = 'split-cell';
-          const left = document.createElement('span');
-          left.className = 'split-half';
-          if (atoms.length) left.style.background = atoms[0].color;
-          const right = document.createElement('span');
-          right.className = 'split-half';
-          if (pDet && pDet.primaryColor) right.style.background = pDet.primaryColor;
-          split.appendChild(left);
-          split.appendChild(right);
-          cell.appendChild(split);
-          cell.classList.add('has-multi');
-          if (atoms.length || partnerHasData) cell.classList.add('filled');
-        } else if (isCircleStyle) {
+          if (isCircleStyle) {
+            if (pAtoms.length === 1) {
+              cell.classList.add('filled');
+              const dot = document.createElement('span');
+              dot.className = 'circle-dot';
+              dot.style.background = pAtoms[0].color;
+              cell.appendChild(dot);
+            } else if (pAtoms.length > 1) {
+              cell.classList.add('filled', 'has-multi');
+              if (pAtoms.length >= 5) cell.classList.add('has-ring');
+              cell.appendChild(buildMultiDotsEl(pAtoms));
+            } else {
+              const dot = document.createElement('span');
+              dot.className = 'circle-dot';
+              cell.appendChild(dot);
+            }
+          } else {
+            if (pAtoms.length === 1) {
+              cell.classList.add('filled');
+              cell.style.background = pAtoms[0].color;
+            } else if (pAtoms.length > 1) {
+              cell.classList.add('has-multi');
+              if (pAtoms.length >= 5) cell.classList.add('has-ring');
+              cell.appendChild(buildMultiDotsEl(pAtoms));
+            }
+          }
+
+          cell.title = pTip.join(' · ');
+          cell.onclick = () => { hideHoverCard(); handleCellTap(m, day, dateKey); };
+          if ((pAtoms.length || (pDet && pDet.title)) && canHover) {
+            cell.onmouseenter = () => showHoverCard(cell, topic, m, day, dateKey, entry, validColors);
+            cell.onmouseleave = () => hideHoverCard();
+          }
+          frag.appendChild(cell);
+          continue;
+        }
+
+        if (isCircleStyle) {
           if (atoms.length === 1) {
             cell.classList.add('filled');
             if (atoms[0].tone === 'progress') cell.classList.add('is-in-progress-circle');
@@ -2918,7 +3499,7 @@
         cell.onclick = () => { hideHoverCard(); handleCellTap(m, day, dateKey); };
 
         // Live floating cover/title popover on pointer hover (desktop / Fold pointer)
-        if ((atoms.length || partnerHasData || hasPhoto || (entry.highlight && entry.highlight.trim())) && canHover) {
+        if ((atoms.length || hasPhoto || (entry.highlight && entry.highlight.trim())) && canHover) {
           cell.onmouseenter = () => showHoverCard(cell, topic, m, day, dateKey, entry, validColors);
           cell.onmouseleave = () => hideHoverCard();
         }
@@ -2989,6 +3570,58 @@
     dayRecords.forEach((rec, idx) => {
       const { d, dateKey, entry } = rec;
       const validIds = (entry.colors || []).filter(cid => optMap[cid]);
+      // When viewing Partner's Huelet on Month View, render THEIR full crisp colored tiles + shared Song/Title!
+      if (partner) {
+        const pDet = getPartnerDayDetails(partner, dateKey, activeTheme);
+        if (pDet && pDet.hasActivity) loggedInMonth++;
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'mcal-day';
+        if (isTodayYear && dateKey === todayKey) tile.classList.add('today');
+
+        let fg = 'var(--text)';
+        if (pDet && pDet.opts.length === 1) {
+          tile.classList.add('filled');
+          tile.style.background = pDet.primaryColor;
+          fg = contrastTextColor(pDet.primaryColor);
+        } else if (pDet && pDet.isInProgress) {
+          tile.classList.add('in-progress-frame');
+          tile.style.background = pDet.primaryColor;
+          fg = contrastTextColor(pDet.primaryColor);
+        }
+        tile.style.color = fg;
+
+        const topRow = document.createElement('div');
+        topRow.className = 'mcal-day-top';
+        topRow.innerHTML = `<span class="mcal-num">${d}</span>`;
+        tile.appendChild(topRow);
+
+        if (pDet && pDet.opts.length > 1) {
+          const dots = document.createElement('div');
+          dots.className = 'mcal-dots';
+          pDet.opts.forEach(o => {
+            const dot = document.createElement('span');
+            dot.style.background = o.color;
+            dots.appendChild(dot);
+          });
+          tile.appendChild(dots);
+        } else if (pDet && pDet.title) {
+          const snip = document.createElement('div');
+          snip.className = 'mcal-snippet';
+          snip.textContent = pDet.title;
+          tile.appendChild(snip);
+        } else if (pDet && pDet.opts.length === 1) {
+          const snip = document.createElement('div');
+          snip.className = 'mcal-snippet';
+          snip.textContent = pDet.opts[0].label.split(/[\/·]/)[0].trim();
+          tile.appendChild(snip);
+        }
+
+        tile.onclick = () => handleCellTap(m, d, dateKey);
+        frag.appendChild(tile);
+        return;
+      }
+
       const atoms = resolveDayVisualAtoms(topic, entry, colorMap, activeTheme);
       if (atoms.length > 0) loggedInMonth++;
 
@@ -3005,7 +3638,6 @@
       const coverSrc = covers[idx] || '';
       const extraCount = Array.isArray(entry.extras) ? entry.extras.length : 0;
       const primaryAtom = atoms[0] || null;
-      const pDet = partner ? getPartnerDayDetails(partner, dateKey, activeTheme) : null;
       const rating = (primaryAtom && primaryAtom.optId) ? getOptionRating(topic, primaryAtom.optId) : null;
       const hasHueFrame = Boolean(coverSrc && primaryAtom && primaryAtom.tone !== 'progress' && (atoms.length === 1 || rating !== null));
 
@@ -3016,12 +3648,6 @@
         tile.style.setProperty('--mcal-hue', primaryAtom.tone === 'soft' ? primaryAtom.color : primaryAtom.baseColor);
         tile.style.background = '#141418';
         fgColor = '#ffffff';
-      } else if (partner && pDet && pDet.hasActivity && !coverSrc) {
-        const leftCol = primaryAtom ? primaryAtom.color : activeTheme.empty;
-        const rightCol = pDet.primaryColor || activeTheme.empty;
-        tile.classList.add('filled');
-        tile.style.background = `linear-gradient(90deg, ${leftCol} 0%, ${leftCol} 49%, ${activeTheme.surface} 49%, ${activeTheme.surface} 51%, ${rightCol} 51%, ${rightCol} 100%)`;
-        fgColor = primaryAtom ? contrastTextColor(leftCol) : contrastTextColor(rightCol);
       } else if (primaryAtom && primaryAtom.tone === 'progress' && atoms.length === 1) {
         tile.classList.add('in-progress-frame');
         if (coverSrc) {
@@ -3066,7 +3692,7 @@
       topRow.innerHTML = `<span class="mcal-num">${d}</span>${badges ? `<span class="mcal-top-badges">${badges}</span>` : ''}`;
       tile.appendChild(topRow);
 
-      if (atoms.length > 1 && !(partner && pDet && pDet.hasActivity)) {
+      if (atoms.length > 1) {
         const dots = document.createElement('div');
         dots.className = 'mcal-dots';
         atoms.forEach(a => {
@@ -3086,16 +3712,6 @@
         snip.className = 'mcal-snippet is-note';
         snip.textContent = rawNote;
         tile.appendChild(snip);
-      }
-
-      if (partner && pDet && pDet.hasActivity) {
-        const pPill = document.createElement('div');
-        pPill.className = 'mcal-partner-pill';
-        const pShort = pDet.title
-          ? pDet.title
-          : (pDet.opts.length ? pDet.opts[0].label.split(/[\/·]/)[0].trim() : (partner.mediaType === 'game' ? 'Playing' : 'Reading'));
-        pPill.innerHTML = `<span class="mcal-partner-dot" style="background:${pDet.primaryColor || 'var(--accent)'}"></span><span>${escapeHtml(partner.name.split(' ')[0])}: ${escapeHtml(pShort)}</span>`;
-        tile.appendChild(pPill);
       }
 
       tile.onclick = () => handleCellTap(m, d, dateKey);
@@ -3830,56 +4446,83 @@
       const yoySlot = document.getElementById('yoy-compare-slot');
 
       if (partner && partnerSlot) {
-        const pm = computePartnerMetrics(topic, state.currentYear, partner);
         const syncTxt = formatRelativeSync(partner.savedAt);
-        const calloutLines = [];
-        if (pm.topShared) {
-          calloutLines.push(`Most synced: <span class="inline-dot" style="background:${pm.topShared.color}"></span><strong>${escapeHtml(pm.topShared.label.split(/[\/·]/)[0].trim())}</strong> (${pm.topShared.count}d)`);
-        }
-        if (isMedia && pm.myAvgScore && pm.partnerAvgScore) {
-          calloutLines.push(`Avg score: <strong>You ${pm.myAvgScore}★</strong> · <strong>${escapeHtml(partner.name)} ${pm.partnerAvgScore}★</strong>`);
-        }
-        if (pm.sharedTitles && pm.sharedTitles.length) {
-          const tStr = pm.sharedTitles.map(st => `${escapeHtml(st.title)}${st.myScore && st.partnerScore ? ` (${st.myScore}★ vs ${st.partnerScore}★)` : ''}`).join(', ');
-          calloutLines.push(`<div class="partner-callout-sub">Both logged: ${tStr}</div>`);
-        }
-        if (!calloutLines.length) {
-          calloutLines.push(pm.overlapDays > 0
-            ? `${pluralDays(pm.overlapDays)} logged together in ${state.currentYear}`
-            : `No overlapping days in ${state.currentYear} yet — keep logging!`);
+        const existingPact = (state.hotStreaks || []).find(
+          hs => hs.topicId === topic.id || (hs.topicName || '').toLowerCase() === topic.name.toLowerCase()
+        );
+        const hsBtnHtml = existingPact
+          ? `<button type="button" class="text-link" id="partner-insights-hs-btn" style="font-size:0.7rem;padding:0;">🔥 Hot Streak</button>`
+          : `<button type="button" class="text-link" id="partner-insights-hs-btn" style="font-size:0.7rem;padding:0;">🔥 Build Hot Streak</button>`;
+
+        if (isMedia) {
+          const mc = buildPartnerMediaComparison(topic, state.currentYear, partner);
+          const myShortName = ((state.prefs.displayName || 'You').trim() || 'You').split(' ')[0];
+          const pShortName = partner.name.split(' ')[0];
+          const callout = mc.sharedMatches.length
+            ? `You &amp; ${escapeHtml(partner.name)} have <strong>${mc.sharedMatches.length} shared ${mc.sharedMatches.length === 1 ? meta.nounSingle.toLowerCase() : meta.nounPlural.toLowerCase()}</strong>${mc.partnerTopPicks.length ? ` · <strong>${mc.partnerTopPicks.length}</strong> top picks to try` : ''}.`
+            : (mc.partnerTopPicks.length
+              ? `No shared ${meta.nounPlural.toLowerCase()} yet — ${escapeHtml(partner.name)} has <strong>${mc.partnerTopPicks.length}</strong> 4–5★ picks you haven't logged!`
+              : `Viewing ${escapeHtml(partner.name)}'s ${escapeHtml(topic.name)} snapshot.`);
+
+          partnerSlot.innerHTML = `
+            <div class="partner-insights-card">
+              <div class="partner-insights-meta">
+                <span>${syncTxt ? escapeHtml(syncTxt) : 'Partner snapshot'}</span>
+                <span style="display:inline-flex;gap:8px;align-items:center;">${hsBtnHtml}<button type="button" class="text-link" id="partner-insights-update-btn" style="font-size:0.7rem;padding:0;">Switch</button></span>
+              </div>
+              <div class="kpi-grid" style="margin-bottom:0;">
+                <div class="kpi-box">
+                  <span class="kpi-val">${mc.sharedMatches.length}</span>
+                  <span class="kpi-label">Shared</span>
+                </div>
+                <div class="kpi-box">
+                  <span class="kpi-val">${mc.myAvgScore ? `${mc.myAvgScore}★` : '—'}</span>
+                  <span class="kpi-label">${escapeHtml(myShortName)} avg</span>
+                </div>
+                <div class="kpi-box">
+                  <span class="kpi-val">${mc.partnerAvgScore ? `${mc.partnerAvgScore}★` : '—'}</span>
+                  <span class="kpi-label">${escapeHtml(pShortName)} avg</span>
+                </div>
+              </div>
+              <div class="partner-callout">${callout}</div>
+            </div>
+          `;
+        } else {
+          const pm = computePartnerMetrics(topic, state.currentYear, partner);
+          const pSolo = computePartnerSoloStats(partner, state.currentYear);
+          const pShortName = partner.name.split(' ')[0];
+          const callout = `Viewing <strong>${escapeHtml(partner.name)}'s Huelet</strong> using their own Color Key — <strong>${pluralDays(pm.overlapDays)}</strong> logged together in ${state.currentYear}.`;
+
+          partnerSlot.innerHTML = `
+            <div class="partner-insights-card">
+              <div class="partner-insights-meta">
+                <span>${syncTxt ? escapeHtml(syncTxt) : 'Partner snapshot'}</span>
+                <span style="display:inline-flex;gap:8px;align-items:center;">${hsBtnHtml}<button type="button" class="text-link" id="partner-insights-update-btn" style="font-size:0.7rem;padding:0;">Switch</button></span>
+              </div>
+              <div class="kpi-grid" style="margin-bottom:0;">
+                <div class="kpi-box">
+                  <span class="kpi-val">${pSolo.totalLoggedDays}</span>
+                  <span class="kpi-label">${escapeHtml(pShortName)} days</span>
+                </div>
+                <div class="kpi-box">
+                  <span class="kpi-val">${pSolo.bestStreak}d</span>
+                  <span class="kpi-label">Best streak</span>
+                </div>
+                <div class="kpi-box">
+                  <span class="kpi-val">${pm.overlapDays}d</span>
+                  <span class="kpi-label">Together</span>
+                </div>
+              </div>
+              <div class="partner-callout">${callout}</div>
+            </div>
+          `;
         }
 
-        const keyChips = (partner.options || []).slice(0, 8).map(o =>
-          `<span class="partner-legend-chip"><span style="background:${o.color}"></span><span>${escapeHtml(o.label.split(/[\/·]/)[0].trim())}</span></span>`
-        ).join('');
-
-        partnerSlot.innerHTML = `
-          <div class="partner-insights-card">
-            <div class="partner-insights-meta">
-              <span>${syncTxt ? escapeHtml(syncTxt) : 'Partner snapshot'}</span>
-              <button type="button" class="text-link" id="partner-insights-update-btn" style="font-size:0.7rem;padding:0;">Update / Switch</button>
-            </div>
-            <div class="kpi-grid" style="margin-bottom:0;">
-              <div class="kpi-box">
-                <span class="kpi-val">${pm.vibeMatch !== null ? `${pm.vibeMatch}%` : '—'}</span>
-                <span class="kpi-label">Vibe Match</span>
-              </div>
-              <div class="kpi-box">
-                <span class="kpi-val">${pm.exactSyncDays}d</span>
-                <span class="kpi-label">Exact Sync</span>
-              </div>
-              <div class="kpi-box">
-                <span class="kpi-val">${pm.sharedStreak}d</span>
-                <span class="kpi-label">Streak</span>
-              </div>
-            </div>
-            <div class="partner-callout">${calloutLines.join('<br/>')}</div>
-            ${keyChips ? `<div class="partner-legend-key" title="${escapeHtml(partner.name)}'s color key">${keyChips}</div>` : ''}
-          </div>
-        `;
         partnerSlot.style.display = 'block';
         const updBtn = document.getElementById('partner-insights-update-btn');
         if (updBtn) updBtn.onclick = () => { setPartnerTab('compare'); openModal('partner-modal'); };
+        const hsBtn = document.getElementById('partner-insights-hs-btn');
+        if (hsBtn) hsBtn.onclick = () => { setPartnerTab('streak'); openModal('partner-modal'); };
         if (kpiGridEl) kpiGridEl.style.display = 'none';
         if (yoySlot) { yoySlot.style.display = 'none'; yoySlot.innerHTML = ''; }
         renderGoalCard(topic, shelfItems);
@@ -3970,26 +4613,30 @@
 
       const breakdown = document.getElementById('breakdown-list');
       breakdown.innerHTML = '';
-      breakdown.classList.toggle('compact-2col', topic.options.length > 5);
-      const totalSelections = (topic.multi || isMedia)
-        ? Object.values(stats.counts).reduce((a, b) => a + b, 0)
-        : stats.totalLoggedDays;
+      const showingPartnerBreakdown = Boolean(partner && !isMedia && partnerViewMode === 'theirs');
+      const bOpts = showingPartnerBreakdown ? (partner.options || []) : topic.options;
+      const bStats = showingPartnerBreakdown ? computePartnerSoloStats(partner, state.currentYear) : stats;
+      breakdown.classList.toggle('compact-2col', bOpts.length > 5);
+      const totalSelections = (showingPartnerBreakdown ? partner.multi : (topic.multi || isMedia))
+        ? Object.values(bStats.counts).reduce((a, b) => a + b, 0)
+        : bStats.totalLoggedDays;
 
-      topic.options.forEach(opt => {
-        const count = stats.counts[opt.id] || 0;
+      bOpts.forEach(opt => {
+        const count = bStats.counts[opt.id] || 0;
         const share = totalSelections > 0 ? Math.round((count / totalSelections) * 100) : 0;
+        const optCol = showingPartnerBreakdown ? opt.color : getOptionColor(topic, opt);
         const row = document.createElement('div');
         row.className = 'breakdown-row';
         row.title = `${opt.label}: ${count} (${share}%)`;
         row.innerHTML = `
           <div class="breakdown-top">
             <span class="breakdown-name">
-              <span class="legend-swatch" style="background:${getOptionColor(topic, opt)}"></span>
+              <span class="legend-swatch" style="background:${optCol}"></span>
               <span>${escapeHtml(opt.label)}</span>
             </span>
             <span class="breakdown-num"><strong>${count}</strong> · ${share}%</span>
           </div>
-          <div class="bar-track"><div class="bar-fill" style="width:${share}%; background:${getOptionColor(topic, opt)};"></div></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${share}%; background:${optCol};"></div></div>
         `;
         breakdown.appendChild(row);
       });
@@ -3997,12 +4644,12 @@
       const monthlyBars = document.getElementById('monthly-bars');
       monthlyBars.innerHTML = '';
       let maxMonthCount = 0, maxMonthIdx = -1;
-      stats.monthlyCounts.forEach((c, i) => { if (c > maxMonthCount) { maxMonthCount = c; maxMonthIdx = i; } });
+      bStats.monthlyCounts.forEach((c, i) => { if (c > maxMonthCount) { maxMonthCount = c; maxMonthIdx = i; } });
       document.getElementById('best-month-label').textContent =
         maxMonthCount > 0 ? `Top: ${MONTHS_ABBR[maxMonthIdx]} (${maxMonthCount})` : 'No logs yet';
 
       const maxScale = Math.max(maxMonthCount, 1);
-      stats.monthlyCounts.forEach((c, m) => {
+      bStats.monthlyCounts.forEach((c, m) => {
         const hPct = c > 0 ? Math.max(12, Math.round((c / maxScale) * 100)) : 0;
         const col = document.createElement('div');
         col.className = 'm-col';
@@ -9427,6 +10074,8 @@
     saveState();
     const includeTitlesEl = document.getElementById('partner-include-titles');
     const includeTitles = includeTitlesEl ? includeTitlesEl.checked : true;
+    const includeReviewsEl = document.getElementById('partner-include-reviews');
+    const includeReviews = includeReviewsEl ? includeReviewsEl.checked : true;
     const scopeOneBtn = document.getElementById('partner-scope-one');
     const scopeAllBtn = document.getElementById('partner-scope-all');
     if (scopeOneBtn) {
@@ -9441,14 +10090,16 @@
     }
     const res = await encodePartnerSnapshot(topic, state.currentYear, name || 'Me', {
       scope: partnerShareScope,
-      includeTitles
+      includeTitles,
+      includeReviews
     });
     currentShareUrl = `${location.origin}${location.pathname}#share=${res.code}`;
     document.getElementById('my-share-link-box').textContent = currentShareUrl;
     const sumEl = document.getElementById('partner-share-summary');
     if (sumEl) {
       const topicTxt = res.topicCount === 1 ? topic.name : `${res.topicCount} topics`;
-      sumEl.textContent = `${topicTxt} · ${pluralDays(res.totalDays)}${res.includeTitles ? ' · + Titles' : ''}`;
+      const extraBits = [res.includeTitles ? 'Titles' : '', res.includeReviews ? 'Reviews' : ''].filter(Boolean);
+      sumEl.textContent = `${topicTxt} · ${pluralDays(res.totalDays)}${extraBits.length ? ` · + ${extraBits.join(' & ')}` : ''}`;
     }
   }
 
@@ -9477,11 +10128,11 @@
         <div class="partner-card-info">
           <div class="partner-card-title">${escapeHtml(p.name)} · ${p.year} · ${escapeHtml(scopeBadge)}</div>
           <div class="partner-card-sub">
-            ${pluralDays(daysCount)}${pm.vibeMatch !== null ? ` · <strong>${pm.vibeMatch}% match</strong> · ${pm.sharedStreak}d streak` : ''}${syncTxt ? ` · ${escapeHtml(syncTxt)}` : ''}
+            ${pluralDays(daysCount)}${pm.overlapDays > 0 ? ` · ${pm.overlapDays}d together` : ''}${syncTxt ? ` · ${escapeHtml(syncTxt)}` : ''}
           </div>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0;">
-          <button type="button" class="btn ${isAct ? 'btn-secondary' : 'btn-primary'}" style="padding:7px 10px;font-size:0.76rem;flex:none;">${isAct ? 'Active' : 'Compare'}</button>
+          <button type="button" class="btn ${isAct ? 'btn-secondary' : 'btn-primary'}" style="padding:7px 10px;font-size:0.76rem;flex:none;">${isAct ? 'Active' : 'View'}</button>
           <button type="button" class="icon-btn" style="width:32px;height:32px;" aria-label="Remove snapshot">✕</button>
         </div>
       `;
@@ -9514,14 +10165,136 @@
     });
   }
 
+  function renderHotStreaksPane() {
+    const pSel = document.getElementById('hot-streak-partner-select');
+    const tSel = document.getElementById('hot-streak-topic-select');
+    const createBtn = document.getElementById('hot-streak-create-btn');
+    const list = document.getElementById('hot-streak-list');
+    if (!pSel || !tSel || !list) return;
+
+    pSel.innerHTML = '';
+    if (!state.partners.length) {
+      pSel.innerHTML = `<option value="">Add a partner first</option>`;
+      pSel.disabled = true;
+      createBtn.disabled = true;
+    } else {
+      pSel.disabled = false;
+      createBtn.disabled = false;
+      state.partners.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `${p.name} (${p.year})`;
+        pSel.appendChild(opt);
+      });
+      if (activePartnerId && state.partners.some(p => p.id === activePartnerId)) {
+        pSel.value = activePartnerId;
+      }
+    }
+
+    tSel.innerHTML = '';
+    const activeT = getActiveTopic();
+    state.topics.forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = t.id;
+      opt.textContent = t.name;
+      tSel.appendChild(opt);
+    });
+    if (activeT) tSel.value = activeT.id;
+
+    list.innerHTML = '';
+    if (!state.hotStreaks.length) {
+      list.innerHTML = `<div class="empty-state" style="padding:14px;">No active Hot Streaks yet.<br/>Pick a partner &amp; topic above (like <strong>Books</strong> or <strong>Daily Habits</strong>) to start one!</div>`;
+      return;
+    }
+
+    state.hotStreaks.forEach(pact => {
+      const hs = computeHotStreakState(pact);
+      const card = document.createElement('div');
+      card.className = 'hot-streak-card' + (hs.atRisk ? ' at-risk' : '');
+      const saveTxt = hs.atRisk
+        ? `<span class="hot-streak-pill risk">⚠️ Save Needed Today</span>`
+        : (hs.saveUsed
+          ? `<span class="hot-streak-pill save-used">🛡️ Save Used</span>`
+          : `<span class="hot-streak-pill save-ready">🛡️ 1-Time Save Ready</span>`);
+      card.innerHTML = `
+        <div class="hot-streak-card-info">
+          <div class="hot-streak-card-title">🔥 ${hs.streak}d · ${escapeHtml(hs.topicName)} with ${escapeHtml(hs.partnerName)}</div>
+          <div class="hot-streak-card-sub">
+            <span>Best: ${hs.bestStreak}d</span>
+            <span>· You ${hs.youDoneToday ? '✓' : '○'}</span>
+            <span>· ${escapeHtml(hs.partnerName.split(' ')[0])} ${hs.partnerDoneToday ? '✓' : '○'}</span>
+            ${saveTxt}
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button type="button" class="hot-streak-nudge-btn">Nudge</button>
+          <button type="button" class="icon-btn" style="width:30px;height:30px;" aria-label="Remove Hot Streak">✕</button>
+        </div>
+      `;
+      const [nudgeBtn, delBtn] = card.querySelectorAll('button');
+      nudgeBtn.onclick = () => sendHotStreakNudge(pact, hs);
+      delBtn.onclick = () => {
+        const snapshotPact = JSON.parse(JSON.stringify(pact));
+        state.hotStreaks = state.hotStreaks.filter(x => x.id !== pact.id);
+        saveState();
+        renderHotStreaksPane();
+        render();
+        showToast(`Ended ${pact.topicName} Hot Streak`, () => {
+          state.hotStreaks.unshift(snapshotPact);
+          saveState();
+          renderHotStreaksPane();
+          render();
+          showToast('Hot Streak restored!');
+        });
+      };
+      list.appendChild(card);
+    });
+  }
+
+  document.getElementById('hot-streak-create-btn').onclick = () => {
+    const pId = document.getElementById('hot-streak-partner-select').value;
+    const tId = document.getElementById('hot-streak-topic-select').value;
+    const partner = state.partners.find(p => p.id === pId);
+    const topic = state.topics.find(t => t.id === tId);
+    if (!partner || !topic) return showToast('Add a partner snapshot first to start a Hot Streak');
+
+    const dup = state.hotStreaks.find(hs => hs.partnerId === partner.id && hs.topicId === topic.id);
+    if (dup) {
+      showToast(`You already have a ${topic.name} Hot Streak with ${partner.name}!`);
+      return;
+    }
+
+    const now = new Date();
+    state.hotStreaks.unshift({
+      id: 'hs_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+      partnerId: partner.id,
+      partnerName: partner.name,
+      topicId: topic.id,
+      topicName: topic.name,
+      startedAt: `${now.getFullYear()}-${formatDateKey(now.getMonth(), now.getDate())}`,
+      createdAt: Date.now()
+    });
+    state.activeTopicId = topic.id;
+    saveState();
+    renderHotStreaksPane();
+    render();
+    hapticTap(14);
+    showToast(`🔥 Started ${topic.name} Hot Streak with ${partner.name}!`);
+  };
+
   function setPartnerTab(tab) {
     const isShare = tab === 'share';
+    const isCompare = tab === 'compare';
+    const isStreak = tab === 'streak';
     document.getElementById('partner-tab-share').classList.toggle('active', isShare);
-    document.getElementById('partner-tab-compare').classList.toggle('active', !isShare);
+    document.getElementById('partner-tab-compare').classList.toggle('active', isCompare);
+    document.getElementById('partner-tab-streak').classList.toggle('active', isStreak);
     document.getElementById('partner-share-pane').style.display = isShare ? 'block' : 'none';
-    document.getElementById('partner-compare-pane').style.display = isShare ? 'none' : 'block';
+    document.getElementById('partner-compare-pane').style.display = isCompare ? 'block' : 'none';
+    document.getElementById('partner-streak-pane').style.display = isStreak ? 'block' : 'none';
     if (isShare) refreshMyShareLink();
-    else renderSavedPartners();
+    else if (isCompare) renderSavedPartners();
+    else renderHotStreaksPane();
   }
 
   document.getElementById('partner-btn').onclick = () => {
@@ -9531,10 +10304,14 @@
   };
   document.getElementById('partner-tab-share').onclick = () => setPartnerTab('share');
   document.getElementById('partner-tab-compare').onclick = () => setPartnerTab('compare');
+  document.getElementById('partner-tab-streak').onclick = () => setPartnerTab('streak');
   document.getElementById('my-display-name').oninput = () => refreshMyShareLink();
   document.getElementById('partner-scope-all').onclick = () => { partnerShareScope = 'all'; refreshMyShareLink(); };
   document.getElementById('partner-scope-one').onclick = () => { partnerShareScope = 'one'; refreshMyShareLink(); };
   document.getElementById('partner-include-titles').onchange = () => refreshMyShareLink();
+  document.getElementById('partner-include-reviews').onchange = () => refreshMyShareLink();
+  document.getElementById('partner-view-mine').onclick = () => { partnerViewMode = 'mine'; render(); };
+  document.getElementById('partner-view-theirs').onclick = () => { partnerViewMode = 'theirs'; render(); };
 
   document.getElementById('copy-share-link-btn').onclick = async () => {
     await refreshMyShareLink();
@@ -9560,6 +10337,7 @@
 
   function activatePartnerSnapshot(snap) {
     activePartnerId = snap.id;
+    partnerViewMode = 'theirs';
     state.currentYear = snap.year;
     if (viewMode === 'shelf') viewMode = 'grid';
     const current = getActiveTopic();
@@ -10934,6 +11712,19 @@
         if (!havePartners.has(sig)) {
           state.partners.push(p);
           havePartners.add(sig);
+        }
+      });
+    }
+
+    if (Array.isArray(incoming.hotStreaks)) {
+      if (!Array.isArray(state.hotStreaks)) state.hotStreaks = [];
+      const haveHs = new Set(state.hotStreaks.map(h => `${(h.partnerName || '').toLowerCase()}|${(h.topicName || '').toLowerCase()}`));
+      incoming.hotStreaks.forEach(h => {
+        if (!h) return;
+        const sig = `${(h.partnerName || '').toLowerCase()}|${(h.topicName || '').toLowerCase()}`;
+        if (!haveHs.has(sig)) {
+          state.hotStreaks.push({ ...h, topicId: topicIdMap[h.topicId] || h.topicId });
+          haveHs.add(sig);
         }
       });
     }

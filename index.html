@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=69" />
+  <link rel="stylesheet" href="./styles.css?v=70" />
 </head>
 <body>
   <div class="app-shell">
@@ -152,18 +152,28 @@
           </div>
         </div>
 
-        <!-- Active Partner Split Strip -->
+        <!-- Active Partner Strip -->
         <div class="partner-strip" id="partner-strip">
           <div class="partner-strip-meta">
-            <strong id="partner-strip-name">Comparing with Partner</strong>
+            <strong id="partner-strip-name">Viewing Partner</strong>
+            <div class="seg-tabs partner-view-switch" id="partner-view-switch" role="tablist" aria-label="Partner view mode">
+              <button type="button" class="seg-tab" id="partner-view-mine" role="tab" aria-selected="false">My Huelet</button>
+              <button type="button" class="seg-tab active" id="partner-view-theirs" role="tab" aria-selected="true">Partner</button>
+            </div>
             <span class="partner-badge" id="partner-strip-match">—</span>
-            <span style="color:var(--muted);" id="partner-strip-legend">Left: You · Right: Partner</span>
+            <span style="color:var(--muted);" id="partner-strip-legend"></span>
           </div>
           <div style="display:inline-flex;align-items:center;gap:10px;flex-shrink:0;">
             <button class="text-link" id="partner-share-poster-btn">Share Poster</button>
             <button class="text-link" id="exit-partner-compare">Exit</button>
           </div>
         </div>
+
+        <!-- Active Hot Streak Banner (Books, Habits, Mood partner accountability pact) -->
+        <div class="hot-streak-banner" id="hot-streak-banner" style="display:none;"></div>
+
+        <!-- Partner Shared Media Compare Panel (Movies, Books, Video Games, Music, Rated) -->
+        <div class="partner-media-compare" id="partner-media-compare" style="display:none;"></div>
 
         <!-- Currently Reading / Playing Multi-Item Strip (Books & Video Games) -->
         <div class="progress-strip" id="active-progress-strip" aria-label="Currently in progress"></div>
@@ -554,13 +564,14 @@
       </div>
 
       <div class="seg-tabs full">
-        <button class="seg-tab active" id="partner-tab-share">Share Your Year</button>
-        <button class="seg-tab" id="partner-tab-compare">Compare Partner</button>
+        <button class="seg-tab active" id="partner-tab-share">Share</button>
+        <button class="seg-tab" id="partner-tab-compare">Partners</button>
+        <button class="seg-tab" id="partner-tab-streak">🔥 Hot Streak</button>
       </div>
 
       <!-- Share Pane -->
       <div id="partner-share-pane">
-        <p class="modal-sub" style="margin-top:0;"><strong>Offline Snapshot Sharing:</strong> Packs your pixels into a private link to text via iMessage or WhatsApp. Personal notes &amp; photos always stay private on your device.</p>
+        <p class="modal-sub" style="margin-top:0;"><strong>Offline Snapshot Sharing:</strong> Packs your pixels into a private link to text via iMessage or WhatsApp. Personal Mood notes &amp; photos always stay private on your device.</p>
         <label class="field-label" for="my-display-name">Your Name (shown to partner)</label>
         <input type="text" id="my-display-name" placeholder="e.g. Alex" style="margin-bottom:10px;" />
 
@@ -569,9 +580,13 @@
             <button type="button" class="seg-tab active" id="partner-scope-all" role="tab" aria-selected="true">All Topics</button>
             <button type="button" class="seg-tab" id="partner-scope-one" role="tab" aria-selected="false">This Topic Only</button>
           </div>
-          <label class="partner-share-check" for="partner-include-titles">
+          <label class="partner-share-check" for="partner-include-titles" style="margin-bottom:6px;">
             <input type="checkbox" id="partner-include-titles" checked />
-            <span>Include titles &amp; songs <span class="partner-share-check-sub">(movies, books, songs — notes &amp; photos stay private)</span></span>
+            <span>Include titles &amp; songs <span class="partner-share-check-sub">(movies, books, games, songs — needed for Shared Matches)</span></span>
+          </label>
+          <label class="partner-share-check" for="partner-include-reviews">
+            <input type="checkbox" id="partner-include-reviews" checked />
+            <span>Include short media reviews <span class="partner-share-check-sub">(movies, books, games — Mood notes &amp; photos stay private)</span></span>
           </label>
         </div>
 
@@ -589,13 +604,32 @@
 
       <!-- Compare Pane -->
       <div id="partner-compare-pane" style="display:none;">
-        <p class="modal-sub" style="margin-top:0;">Paste your partner's snapshot link or code below to overlay their pixels next to yours and see your Vibe Match % and Shared Streak.</p>
+        <p class="modal-sub" style="margin-top:0;">Paste your partner's snapshot link below to view their Huelet with their Color Key — and compare shared Movies, Books, and Games.</p>
         <textarea id="partner-import-input" rows="2" placeholder="Paste partner link (#share=...) or snapshot code here..."></textarea>
         <div class="btn-row" style="margin-top:8px;">
-          <button class="btn btn-primary" id="partner-import-btn">Save &amp; Compare Snapshot</button>
+          <button class="btn btn-primary" id="partner-import-btn">Save &amp; View Partner</button>
         </div>
 
         <div class="partner-saved-list" id="partner-saved-list"></div>
+      </div>
+
+      <!-- Hot Streak Pane -->
+      <div id="partner-streak-pane" style="display:none;">
+        <p class="modal-sub" style="margin-top:0;"><strong>🔥 Build a Hot Streak:</strong> Pick a partner &amp; topic to pixel in every day together. Miss 1 day and you can redeem it the very next day (1-time save) — anything past that resets to 0!</p>
+        <div class="hot-streak-builder" id="hot-streak-builder">
+          <div class="hot-streak-select-row">
+            <div style="flex:1;min-width:0;">
+              <label class="field-label" for="hot-streak-partner-select">Partner</label>
+              <select id="hot-streak-partner-select"></select>
+            </div>
+            <div style="flex:1;min-width:0;">
+              <label class="field-label" for="hot-streak-topic-select">Topic</label>
+              <select id="hot-streak-topic-select"></select>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary" id="hot-streak-create-btn" style="width:100%;margin-top:8px;">🔥 Start Hot Streak</button>
+        </div>
+        <div class="hot-streak-list" id="hot-streak-list"></div>
       </div>
     </div>
   </div>
@@ -987,6 +1021,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=69"></script>
+  <script src="./app.js?v=70"></script>
 </body>
 </html>
