@@ -815,7 +815,29 @@ html[data-theme="obsidian"] .card {
 @media (min-width: 720px) {
   .legend-items {
     flex-direction: column;
+    flex-wrap: nowrap;
     gap: 5px;
+  }
+  .legend-items.compact-2col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .legend-items.compact-2col .legend-chip {
+    padding: 5px 8px;
+    font-size: 0.72rem;
+    gap: 5px;
+    min-width: 0;
+  }
+  .legend-items.compact-2col .legend-chip-left {
+    gap: 5px;
+  }
+  .legend-items.compact-2col .legend-swatch {
+    width: 9px;
+    height: 9px;
+  }
+  .legend-items.compact-2col .legend-chip-count {
+    font-size: 0.67rem;
   }
 }
 
@@ -1612,6 +1634,35 @@ html[data-pixel-style="circle"] .cell.invalid .circle-dot {
   flex-direction: column;
   gap: 7px;
   margin-bottom: 12px;
+}
+
+.breakdown-list.compact-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin-bottom: 10px;
+}
+
+.breakdown-list.compact-2col .breakdown-row {
+  min-width: 0;
+}
+
+.breakdown-list.compact-2col .breakdown-top {
+  font-size: 0.7rem;
+  gap: 4px;
+}
+
+.breakdown-list.compact-2col .breakdown-name {
+  gap: 5px;
+}
+
+.breakdown-list.compact-2col .legend-swatch {
+  width: 8px;
+  height: 8px;
+}
+
+.breakdown-list.compact-2col .breakdown-num {
+  font-size: 0.66rem;
 }
 
 .breakdown-row {

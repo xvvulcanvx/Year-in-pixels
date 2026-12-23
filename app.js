@@ -1885,12 +1885,14 @@
     const inShelf = isMediaTopic(topic) && viewMode === 'shelf';
     if (inShelf) quickPaintOptionId = null;
     container.innerHTML = '';
+    container.classList.toggle('compact-2col', topic.options.length > 5);
 
     topic.options.forEach(opt => {
       const chip = document.createElement('button');
       chip.type = 'button';
       const isSelected = inShelf ? (shelfFilterOptId === opt.id) : (quickPaintOptionId === opt.id);
       chip.className = 'legend-chip' + (isSelected ? ' paint-selected' : '');
+      chip.title = opt.label;
       const count = stats ? (stats.counts[opt.id] || 0) : 0;
       chip.innerHTML = `
         <span class="legend-chip-left">
@@ -2999,6 +3001,7 @@
 
       const breakdown = document.getElementById('breakdown-list');
       breakdown.innerHTML = '';
+      breakdown.classList.toggle('compact-2col', topic.options.length > 5);
       const totalSelections = (topic.multi || isMedia)
         ? Object.values(stats.counts).reduce((a, b) => a + b, 0)
         : stats.totalLoggedDays;
@@ -3008,6 +3011,7 @@
         const share = totalSelections > 0 ? Math.round((count / totalSelections) * 100) : 0;
         const row = document.createElement('div');
         row.className = 'breakdown-row';
+        row.title = `${opt.label}: ${count} (${share}%)`;
         row.innerHTML = `
           <div class="breakdown-top">
             <span class="breakdown-name">
@@ -8773,6 +8777,7 @@
   document.getElementById('topic-move-left-btn').onclick = () => moveEditingTopic(-1);
   document.getElementById('topic-move-right-btn').onclick = () => moveEditingTopic(1);
 
+  const FREE_TOPIC_OPTIONS = 5; // Planned free-tier cap (8 unlocked during beta / Pro tier)
   const MAX_TOPIC_OPTIONS = 8;
   const HUELET_CURATED_SWATCHES = [
     '#2ea87e', '#74b868', '#5ca4a9', '#4f86c6', '#6b6fd6', '#9d7cd8', '#c86b98', '#d4749c',
