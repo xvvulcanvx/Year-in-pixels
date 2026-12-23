@@ -5316,6 +5316,43 @@ html[data-pixel-style="circle"]  .anim-demo-dot { border-radius: 50%; }
   color: var(--accent);
 }
 
+.review-quote-picks {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 0 6px;
+  padding: 1px 0;
+}
+.review-quote-picks::-webkit-scrollbar { display: none; }
+
+.review-quote-pick-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+.review-quote-pick-chip:hover {
+  border-color: var(--accent);
+}
+.review-quote-pick-chip.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: transparent;
+}
+
 .backlog-start-btn {
   background: var(--accent-soft);
   color: var(--accent);

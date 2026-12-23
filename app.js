@@ -1284,6 +1284,7 @@
           finishBtn: 'Finish',
           startBtn: 'Start Playing',
           noteLabel: 'Session Note (optional)',
+          notePlaceholder: 'Favorite moment, boss fight, quest, or highlight from today...',
           hint: 'In progress — no score or review needed yet. Rate it when you finish!'
         }
       : {
@@ -1294,6 +1295,7 @@
           finishBtn: 'Finish',
           startBtn: 'Start Reading',
           noteLabel: 'Reading Note (optional)',
+          notePlaceholder: 'Favorite quote, moment, chapter, or scene from today...',
           hint: 'In progress — no score or review needed yet. Rate it when you finish!'
         };
   }
@@ -4035,7 +4037,7 @@
     const topic = getActiveTopic();
     const counter = document.getElementById('day-review-counter');
     if (!counter) return;
-    if (!isMediaTopic(topic)) {
+    if (!isMediaTopic(topic) || (isProgressMediaTopic(topic) && modalSlotStatus === 'reading')) {
       counter.style.display = 'none';
       return;
     }
@@ -4097,9 +4099,14 @@
     if (noteLabelEl) {
       noteLabelEl.textContent = isReading ? copy.noteLabel : meta.noteLabel;
     }
+    const noteInputEl = document.getElementById('day-note');
+    if (noteInputEl) {
+      noteInputEl.placeholder = isReading ? copy.notePlaceholder : (meta.notePlaceholder || 'Add a quick memory or note...');
+    }
     if (shareRevBtn) {
       shareRevBtn.style.display = isReading ? 'none' : 'inline-flex';
     }
+    updateDayReviewCounter();
 
     // 1-Tap Quick-Fill chips for active Currently Reading / Playing runs when logging a blank slot
     if (quickEl) {
@@ -8085,6 +8092,43 @@
     ctr.classList.toggle('over', len >= 225);
   }
 
+  function collectTitleSessionNotes(topic, title) {
+    if (!isProgressMediaTopic(topic)) return [];
+    const normTitle = (title || '').trim().toLowerCase();
+    if (!normTitle) return [];
+    const byYear = state.entries[topic.id] || {};
+    const notes = [];
+    const seen = new Set();
+    const years = Object.keys(byYear).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+    years.forEach(yr => {
+      const yearData = byYear[yr] || {};
+      Object.keys(yearData).sort().forEach(dk => {
+        const e = yearData[dk];
+        if (!e) return;
+        const p = parseDateKey(dk);
+        const dateLbl = `${MONTHS_ABBR[p.monthIndex]} ${p.day}`;
+        const addIfMatch = (slotTitle, status, rawNote) => {
+          if (status !== 'reading') return;
+          if ((slotTitle || '').trim().toLowerCase() !== normTitle) return;
+          const clean = String(rawNote || '').replace(/\s+/g, ' ').trim();
+          if (!clean) return;
+          const dedup = clean.toLowerCase();
+          if (seen.has(dedup)) return;
+          seen.add(dedup);
+          notes.push({ dateLabel: dateLbl, text: clean });
+        };
+        addIfMatch(e.highlight, e.status, e.note);
+        if (Array.isArray(e.extras)) {
+          e.extras.forEach(ex => {
+            if (!ex) return;
+            addIfMatch(ex.title, ex.status, ex.note);
+          });
+        }
+      });
+    });
+    return notes;
+  }
+
   function openReviewCardModal(data) {
     activeReviewCardData = data;
     document.getElementById('review-fmt-story').classList.toggle('active', reviewCardFormat === 'story');
@@ -8093,11 +8137,50 @@
       btn.classList.toggle('active', btn.dataset.style === reviewCardStyle);
     });
     const qInput = document.getElementById('review-card-quote-input');
+    const rawFinal = String(data.review || '').replace(/\s+/g, ' ').trim();
+    const cap240 = (str) => (str.length > 240 ? `${str.slice(0, 237).trim()}…` : str);
     if (qInput) {
-      const raw = String(data.review || '').replace(/\s+/g, ' ').trim();
-      qInput.value = raw.length > 240 ? `${raw.slice(0, 237).trim()}…` : raw;
+      qInput.value = cap240(rawFinal);
       updateReviewQuoteCounter();
     }
+
+    // 1-Tap Picker for saved daily Reading / Session quotes & moments
+    const picksEl = document.getElementById('review-quote-picks');
+    if (picksEl) {
+      const sessionNotes = collectTitleSessionNotes(data.topic, data.title);
+      if (sessionNotes.length) {
+        picksEl.innerHTML = '';
+        const options = [];
+        if (rawFinal) options.push({ label: 'Final Review', text: rawFinal });
+        sessionNotes.forEach(sn => {
+          const snip = sn.text.length > 28 ? `${sn.text.slice(0, 28).trim()}…` : sn.text;
+          options.push({ label: `${sn.dateLabel}: "${snip}"`, text: sn.text });
+        });
+        const buttons = [];
+        options.forEach((opt, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'review-quote-pick-chip' + (rawFinal && idx === 0 ? ' active' : '');
+          btn.textContent = opt.label;
+          btn.title = opt.text;
+          btn.onclick = () => {
+            if (!qInput) return;
+            qInput.value = cap240(opt.text);
+            buttons.forEach(b => b.classList.toggle('active', b === btn));
+            updateReviewQuoteCounter();
+            renderReviewCardCanvas();
+            hapticTap(6);
+          };
+          buttons.push(btn);
+          picksEl.appendChild(btn);
+        });
+        picksEl.style.display = 'flex';
+      } else {
+        picksEl.style.display = 'none';
+        picksEl.innerHTML = '';
+      }
+    }
+
     openModal('review-card-modal');
     renderReviewCardCanvas();
   }
