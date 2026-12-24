@@ -2918,11 +2918,14 @@
     wrap.classList.toggle('has-right', canRight);
   }
 
+  let dragBarTopicId = null;
+
   function renderTopicsBar() {
     const bar = document.getElementById('topics-bar');
     const prevScroll = bar.scrollLeft;
     bar.innerHTML = '';
     let activeBtn = null;
+    const canDrag = state.topics.length > 1;
     state.topics.forEach(t => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -2930,6 +2933,50 @@
       btn.className = 'topic-pill' + (isAct ? ' active' : '');
       const firstColor = t.options[0] ? getOptionColor(t, t.options[0]) : '#e5b368';
       btn.innerHTML = `<span class="dot-preview" style="background:${firstColor}"></span>${escapeHtml(t.name)}`;
+      if (canDrag) {
+        btn.draggable = true;
+        btn.title = `${t.name} (drag to reorder)`;
+        btn.addEventListener('dragstart', (e) => {
+          dragBarTopicId = t.id;
+          btn.classList.add('dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', t.id); } catch (_) {}
+          }
+        });
+        btn.addEventListener('dragover', (e) => {
+          if (!dragBarTopicId || dragBarTopicId === t.id) return;
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          const rect = btn.getBoundingClientRect();
+          const isLeft = (e.clientX - rect.left) < rect.width / 2;
+          btn.classList.toggle('drop-before', isLeft);
+          btn.classList.toggle('drop-after', !isLeft);
+        });
+        btn.addEventListener('dragleave', () => {
+          btn.classList.remove('drop-before', 'drop-after');
+        });
+        btn.addEventListener('drop', (e) => {
+          e.preventDefault();
+          const wasBefore = btn.classList.contains('drop-before');
+          btn.classList.remove('drop-before', 'drop-after');
+          const fromIdx = state.topics.findIndex(x => x.id === dragBarTopicId);
+          const targetIdx = state.topics.findIndex(x => x.id === t.id);
+          dragBarTopicId = null;
+          if (fromIdx < 0 || targetIdx < 0 || fromIdx === targetIdx) return;
+          const [moved] = state.topics.splice(fromIdx, 1);
+          let insertIdx = state.topics.findIndex(x => x.id === t.id);
+          if (!wasBefore) insertIdx++;
+          state.topics.splice(insertIdx, 0, moved);
+          saveState();
+          renderTopicsBar();
+          hapticTap(8);
+        });
+        btn.addEventListener('dragend', () => {
+          dragBarTopicId = null;
+          bar.querySelectorAll('.topic-pill').forEach(el => el.classList.remove('dragging', 'drop-before', 'drop-after'));
+        });
+      }
       btn.onclick = () => {
         if (state.activeTopicId !== t.id && activePartnerId) {
           const rawP = state.partners.find(p => p.id === activePartnerId) || null;
@@ -10958,40 +11005,121 @@
   window.addEventListener('scroll', () => { if (tourActive) positionTourStep(false); }, { passive: true });
 
   // =========================================================
-  // TOPIC MODAL (Create / Edit + Media Type Presets)
+  // REORDER TOPICS MODAL (Touch/Pointer Drag + Up/Down Arrows)
   // =========================================================
-  let draftOptions = [];
-
-  function syncTopicReorderUI() {
-    const row = document.getElementById('topic-reorder-row');
-    if (!row) return;
-    if (!editingTopicId || state.topics.length <= 1) {
-      row.style.display = 'none';
-      return;
-    }
-    const idx = state.topics.findIndex(t => t.id === editingTopicId);
-    if (idx < 0) { row.style.display = 'none'; return; }
-    row.style.display = 'flex';
-    document.getElementById('topic-reorder-pos').textContent = `Tab position ${idx + 1} of ${state.topics.length}`;
-    document.getElementById('topic-move-left-btn').disabled = idx === 0;
-    document.getElementById('topic-move-right-btn').disabled = idx === state.topics.length - 1;
-  }
-
-  function moveEditingTopic(delta) {
-    if (!editingTopicId) return;
-    const idx = state.topics.findIndex(t => t.id === editingTopicId);
-    const nextIdx = idx + delta;
-    if (idx < 0 || nextIdx < 0 || nextIdx >= state.topics.length) return;
-    const [moved] = state.topics.splice(idx, 1);
-    state.topics.splice(nextIdx, 0, moved);
+  function moveTopicByIndex(fromIdx, toIdx) {
+    if (fromIdx < 0 || toIdx < 0 || fromIdx >= state.topics.length || toIdx >= state.topics.length || fromIdx === toIdx) return;
+    const [moved] = state.topics.splice(fromIdx, 1);
+    state.topics.splice(toIdx, 0, moved);
     saveState();
-    syncTopicReorderUI();
-    render();
+    renderReorderTopicsList();
+    renderTopicsBar();
     hapticTap(6);
   }
 
-  document.getElementById('topic-move-left-btn').onclick = () => moveEditingTopic(-1);
-  document.getElementById('topic-move-right-btn').onclick = () => moveEditingTopic(1);
+  function renderReorderTopicsList() {
+    const list = document.getElementById('reorder-topics-list');
+    if (!list) return;
+    list.innerHTML = '';
+
+    state.topics.forEach((t, idx) => {
+      const row = document.createElement('div');
+      row.className = 'reorder-topic-item' + (t.id === state.activeTopicId ? ' is-active' : '');
+      row.dataset.topicId = t.id;
+      const firstColor = t.options[0] ? getOptionColor(t, t.options[0]) : '#e5b368';
+
+      row.innerHTML = `
+        <span class="reorder-drag-handle" title="Drag to reorder" aria-label="Drag ${escapeHtml(t.name)}">
+          <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="2.1" stroke-linecap="round"><line x1="5" y1="8" x2="19" y2="8"/><line x1="5" y1="12" x2="19" y2="12"/><line x1="5" y1="16" x2="19" y2="16"/></svg>
+        </span>
+        <div class="reorder-topic-meta">
+          <span class="dot-preview" style="background:${firstColor};width:10px;height:10px;border-radius:50%;flex-shrink:0;"></span>
+          <span class="reorder-topic-name">${escapeHtml(t.name)}</span>
+          <span class="reorder-topic-pos">#${idx + 1}</span>
+        </div>
+        <div class="reorder-arrow-btns">
+          <button type="button" class="reorder-arrow-btn" data-dir="-1" aria-label="Move ${escapeHtml(t.name)} up" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="reorder-arrow-btn" data-dir="1" aria-label="Move ${escapeHtml(t.name)} down" ${idx === state.topics.length - 1 ? 'disabled' : ''}>↓</button>
+        </div>
+      `;
+
+      row.querySelector('[data-dir="-1"]').onclick = () => moveTopicByIndex(idx, idx - 1);
+      row.querySelector('[data-dir="1"]').onclick = () => moveTopicByIndex(idx, idx + 1);
+
+      // Smooth pointer-capture drag on handle (works identically on Android, iOS, and desktop!)
+      const handle = row.querySelector('.reorder-drag-handle');
+      handle.addEventListener('pointerdown', (ev) => {
+        if (state.topics.length <= 1) return;
+        ev.preventDefault();
+        handle.setPointerCapture(ev.pointerId);
+        row.classList.add('dragging-row');
+        let curIdx = state.topics.findIndex(x => x.id === t.id);
+
+        const onMove = (mv) => {
+          const rows = Array.from(list.querySelectorAll('.reorder-topic-item'));
+          for (let i = 0; i < rows.length; i++) {
+            if (i === curIdx) continue;
+            const r = rows[i].getBoundingClientRect();
+            const mid = r.top + r.height / 2;
+            if ((i < curIdx && mv.clientY < mid) || (i > curIdx && mv.clientY > mid)) {
+              const [moved] = state.topics.splice(curIdx, 1);
+              state.topics.splice(i, 0, moved);
+              curIdx = i;
+              saveState();
+              // Reorder DOM nodes directly during drag so pointer capture stays uninterrupted!
+              const targetNode = rows[i];
+              if (i < rows.indexOf(row)) list.insertBefore(row, targetNode);
+              else list.insertBefore(row, targetNode.nextSibling);
+              Array.from(list.querySelectorAll('.reorder-topic-item')).forEach((el, pos) => {
+                const pEl = el.querySelector('.reorder-topic-pos');
+                if (pEl) pEl.textContent = `#${pos + 1}`;
+                const upB = el.querySelector('[data-dir="-1"]');
+                const dnB = el.querySelector('[data-dir="1"]');
+                if (upB) upB.disabled = pos === 0;
+                if (dnB) dnB.disabled = pos === state.topics.length - 1;
+              });
+              renderTopicsBar();
+              hapticTap(5);
+              break;
+            }
+          }
+        };
+
+        const onUp = () => {
+          row.classList.remove('dragging-row');
+          handle.removeEventListener('pointermove', onMove);
+          handle.removeEventListener('pointerup', onUp);
+          handle.removeEventListener('pointercancel', onUp);
+          renderReorderTopicsList();
+        };
+
+        handle.addEventListener('pointermove', onMove);
+        handle.addEventListener('pointerup', onUp);
+        handle.addEventListener('pointercancel', onUp);
+      });
+
+      list.appendChild(row);
+    });
+  }
+
+  function openReorderTopicsModal() {
+    renderReorderTopicsList();
+    openModal('reorder-topics-modal');
+  }
+
+  document.getElementById('open-reorder-topics-btn').onclick = () => {
+    closeModal('backup-modal');
+    openReorderTopicsModal();
+  };
+  document.getElementById('open-reorder-from-topic-btn').onclick = () => {
+    closeModal('topic-modal');
+    openReorderTopicsModal();
+  };
+
+  // =========================================================
+  // TOPIC MODAL (Create / Edit + Media Type Presets)
+  // =========================================================
+  let draftOptions = [];
 
   const FREE_TOPIC_OPTIONS = 5; // Planned free-tier cap (8 unlocked during beta / Pro tier)
   const MAX_TOPIC_OPTIONS = 8;
@@ -11073,7 +11201,8 @@
     document.getElementById('delete-topic-btn').style.display = (!isNew && state.topics.length > 1) ? 'block' : 'none';
     const delConfirm = document.getElementById('topic-delete-confirm-card');
     if (delConfirm) delConfirm.style.display = 'none';
-    syncTopicReorderUI();
+    const reorderLink = document.getElementById('open-reorder-from-topic-btn');
+    if (reorderLink) reorderLink.style.display = (!isNew && state.topics.length > 1) ? 'inline-block' : 'none';
 
     if (isNew) {
       document.getElementById('topic-name-input').value = '';
@@ -11496,6 +11625,8 @@
     const shapeObj = PIXEL_STYLES.find(p => p.id === state.prefs.pixelStyle) || PIXEL_STYLES[0];
     const appSummary = document.getElementById('settings-appearance-summary');
     if (appSummary) appSummary.textContent = `${themeObj.name} · ${shapeObj.name}`;
+    const topicsCnt = document.getElementById('settings-topics-count');
+    if (topicsCnt) topicsCnt.textContent = `${state.topics.length} ${state.topics.length === 1 ? 'tab' : 'tabs'}`;
 
     document.getElementById('pref-week-sun').classList.toggle('active', state.prefs.weekStart !== 'mon');
     document.getElementById('pref-week-mon').classList.toggle('active', state.prefs.weekStart === 'mon');

@@ -12,7 +12,7 @@
   <link id="manifest-link" rel="manifest" href="./manifest.json" />
   <link id="apple-icon-link" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="favicon-link" rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=72" />
+  <link rel="stylesheet" href="./styles.css?v=73" />
 </head>
 <body>
   <div class="app-shell">
@@ -681,17 +681,11 @@
         <div class="preset-pills" id="preset-pills"></div>
       </div>
 
-      <label class="field-label" for="topic-name-input">Topic Name</label>
-      <input type="text" id="topic-name-input" placeholder="e.g. Mood, Movies, Books, Games" style="margin-bottom:10px;" />
-
-      <!-- Topic Position Reorder (shown when editing an existing topic with 2+ topics) -->
-      <div class="topic-reorder-row" id="topic-reorder-row" style="display:none;">
-        <span class="topic-reorder-pos" id="topic-reorder-pos">Position 1 of 4</span>
-        <div class="topic-reorder-btns">
-          <button type="button" class="btn btn-secondary topic-move-btn" id="topic-move-left-btn" aria-label="Move topic left">← Earlier</button>
-          <button type="button" class="btn btn-secondary topic-move-btn" id="topic-move-right-btn" aria-label="Move topic right">Later →</button>
-        </div>
+      <div class="topic-name-head">
+        <label class="field-label" for="topic-name-input" style="margin:0;">Topic Name</label>
+        <button type="button" class="text-link" id="open-reorder-from-topic-btn" style="font-size:0.72rem;padding:0;display:none;">Reorder Tabs ⇅</button>
       </div>
+      <input type="text" id="topic-name-input" placeholder="e.g. Mood, Movies, Books, Games" style="margin-bottom:12px;" />
 
       <label id="topic-multi-wrap" style="display:flex; align-items:center; gap:8px; font-size:0.84rem; margin-bottom:13px; cursor:pointer;">
         <input type="checkbox" id="topic-multi-check" checked />
@@ -718,6 +712,21 @@
           <button type="button" class="btn btn-secondary" id="topic-delete-cancel-btn">Cancel</button>
           <button type="button" class="btn btn-danger" id="topic-delete-confirm-btn">Yes, Delete</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reorder Topics Modal (Drag handle + Up/Down controls for all topics) -->
+  <div class="modal-backdrop" id="reorder-topics-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reorder-topics-title">
+      <div class="modal-header">
+        <h2 id="reorder-topics-title">Reorder Topics</h2>
+        <button class="close-btn" data-close="reorder-topics-modal" aria-label="Close">×</button>
+      </div>
+      <p class="modal-sub" style="margin-top:0;">Drag the handle or tap the arrows to arrange your tabs from left to right. On desktop, you can also drag tabs directly on the top bar.</p>
+      <div class="reorder-topics-list" id="reorder-topics-list"></div>
+      <div class="btn-row" style="margin-top:14px;">
+        <button type="button" class="btn btn-primary" data-close="reorder-topics-modal" style="flex:1;">Done</button>
       </div>
     </div>
   </div>
@@ -751,6 +760,20 @@
           </span>
           <span class="settings-nav-right">
             <span class="settings-nav-val" id="settings-appearance-summary">Obsidian · Rounded</span>
+            <span class="settings-chevron">›</span>
+          </span>
+        </button>
+        <div class="settings-divider"></div>
+        <button type="button" class="settings-nav-row" id="open-reorder-topics-btn">
+          <span class="settings-nav-left">
+            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+              <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+            </svg>
+            <span>Reorder Topics</span>
+          </span>
+          <span class="settings-nav-right">
+            <span class="settings-nav-val" id="settings-topics-count">5 tabs</span>
             <span class="settings-chevron">›</span>
           </span>
         </button>
@@ -1020,6 +1043,6 @@
     <button type="button" class="toast-undo-btn" id="toast-undo-btn" style="display:none;">Undo</button>
   </div>
 
-  <script src="./app.js?v=72"></script>
+  <script src="./app.js?v=73"></script>
 </body>
 </html>
