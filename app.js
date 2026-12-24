@@ -2073,7 +2073,7 @@
         }
       }
       if (isMedia && includeReviews && !isReadingDay && entry.note && entry.note.trim()) {
-        rv[dk] = entry.note.trim().replace(/\s+/g, ' ').slice(0, 180);
+        rv[dk] = entry.note.trim().replace(/\s+/g, ' ').slice(0, 280);
       }
       if (isMedia && includeTitles && Array.isArray(entry.extras) && entry.extras.length) {
         const packedEx = [];
@@ -2382,13 +2382,13 @@
           tagText,
           tagClass
         });
-      } else if (pItem.score >= 4) {
+      } else if (pItem.score !== null || pItem.title) {
         partnerTopPicks.push(pItem);
       }
     });
 
     sharedMatches.sort((a, b) => ((b.myScore || 0) + (b.partnerScore || 0)) - ((a.myScore || 0) + (a.partnerScore || 0)));
-    partnerTopPicks.sort((a, b) => (b.score - a.score) || b.dateKey.localeCompare(a.dateKey));
+    partnerTopPicks.sort((a, b) => ((b.score || 0) - (a.score || 0)) || b.dateKey.localeCompare(a.dateKey));
 
     return {
       sharedMatches,
@@ -2830,12 +2830,12 @@
         theirsBtn.classList.toggle('active', viewingTheirs);
         mineBtn.setAttribute('aria-selected', String(!viewingTheirs));
         theirsBtn.setAttribute('aria-selected', String(viewingTheirs));
-        theirsBtn.textContent = isMedia ? 'Shared & Picks' : `${partner.name}'s Huelet`;
+        theirsBtn.textContent = isMedia ? 'Shared & More' : `${partner.name}'s Huelet`;
       }
       const matchBadgeEl = document.getElementById('partner-strip-match');
       if (isMedia) {
         const mc = buildPartnerMediaComparison(topic, state.currentYear, partner);
-        matchBadgeEl.textContent = `${mc.sharedMatches.length} shared · ${mc.partnerTopPicks.length} picks`;
+        matchBadgeEl.textContent = `${mc.sharedMatches.length} shared · ${mc.partnerTopPicks.length} more`;
         if (viewingPartnerMedia) {
           document.getElementById('grid-heading').textContent = `${state.currentYear} · ${topic.name}`;
           document.getElementById('grid-sub-count').textContent = `You + ${partner.name}`;
@@ -3155,7 +3155,7 @@
     if (!mc.sharedMatches.length) {
       const noTitlesHint = !partner.includeTitles && mc.partnerTotalTitles === 0
         ? `Ask ${escapeHtml(partner.name)} to enable <strong>Include titles &amp; songs</strong> when sharing their link!`
-        : `No matching ${meta.nounPlural.toLowerCase()} yet in ${state.currentYear} — grab one of ${escapeHtml(partner.name)}'s top picks below!`;
+        : `No matching ${meta.nounPlural.toLowerCase()} yet in ${state.currentYear} — browse ${escapeHtml(partner.name)}'s rated ${meta.nounPlural.toLowerCase()} below!`;
       html += `<div class="empty-state" style="padding:18px 12px;">${noTitlesHint}</div>`;
     } else {
       html += `<div class="partner-match-list">`;
@@ -3165,8 +3165,9 @@
         const thumb = cSrc
           ? `<img class="partner-match-thumb${sq}" src="${escapeHtml(cSrc)}" alt="" />`
           : `<div class="partner-match-thumb placeholder${sq}">${escapeHtml(m.title.slice(0, 2).toUpperCase())}</div>`;
+        const hasExpandableReview = (m.myReview && m.myReview.length > 48) || (m.partnerReview && m.partnerReview.length > 48);
         html += `
-          <div class="partner-match-card">
+          <div class="partner-match-card${hasExpandableReview ? ' expandable' : ''}" ${hasExpandableReview ? 'role="button" tabindex="0" aria-expanded="false"' : ''}>
             <div class="partner-match-top">
               ${thumb}
               <div class="partner-match-title-wrap">
@@ -3190,6 +3191,7 @@
                 <div class="partner-match-review${m.partnerReview ? '' : ' empty'}">${m.partnerReview ? `"${escapeHtml(m.partnerReview)}"` : 'No review shared'}</div>
               </div>
             </div>
+            ${hasExpandableReview ? `<div class="partner-match-expand-hint">Read full reviews ▾</div>` : ''}
           </div>
         `;
       });
@@ -3197,20 +3199,21 @@
     }
     html += `</div>`;
 
-    // Section 2: Partner's Top Picks (4-5/5 titles you haven't logged yet!)
+    // Section 2: All of Partner's other rated titles not on your shelf yet (sorted highest to lowest)
     if (mc.partnerTopPicks.length) {
       html += `<div>`;
       html += `
         <div class="partner-media-section-head">
-          <span class="partner-media-section-title">${escapeHtml(partner.name)}'s Top Picks (${mc.partnerTopPicks.length})</span>
-          <span style="font-size:0.7rem;color:var(--muted);">Rated 4–5/5 · Not on your shelf yet</span>
+          <span class="partner-media-section-title">More from ${escapeHtml(partner.name)} (${mc.partnerTopPicks.length})</span>
+          <span style="font-size:0.7rem;color:var(--muted);">Not on your shelf yet · Highest to lowest</span>
         </div>
         <div class="partner-rec-list">
       `;
       mc.partnerTopPicks.forEach((rec, rIdx) => {
         const alreadyInBacklog = backlogSet.has(rec.title.toLowerCase());
+        const canExpandRec = Boolean(rec.review && rec.review.length > 44);
         html += `
-          <div class="partner-rec-row">
+          <div class="partner-rec-row${canExpandRec ? ' expandable' : ''}" ${canExpandRec ? 'role="button" tabindex="0" aria-expanded="false"' : ''}>
             <div class="partner-rec-body">
               <div class="partner-rec-title">
                 <span>${escapeHtml(rec.title)}</span>
@@ -3228,13 +3231,39 @@
     }
 
     wrap.innerHTML = html;
+
+    // Click to expand/collapse full reviews on Shared Match Cards
+    wrap.querySelectorAll('.partner-match-card.expandable').forEach(card => {
+      const toggleCard = () => {
+        const next = !card.classList.contains('expanded');
+        card.classList.toggle('expanded', next);
+        card.setAttribute('aria-expanded', String(next));
+        const hint = card.querySelector('.partner-match-expand-hint');
+        if (hint) hint.textContent = next ? 'Show less ▴' : 'Read full reviews ▾';
+      };
+      card.onclick = toggleCard;
+      card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleCard(); } };
+    });
+
+    // Click to expand/collapse full reviews on Partner's unshared items
+    wrap.querySelectorAll('.partner-rec-row.expandable').forEach(row => {
+      const toggleRow = () => {
+        const next = !row.classList.contains('expanded');
+        row.classList.toggle('expanded', next);
+        row.setAttribute('aria-expanded', String(next));
+      };
+      row.onclick = toggleRow;
+      row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleRow(); } };
+    });
+
     wrap.querySelectorAll('.partner-rec-add-btn:not(.added)').forEach(btn => {
-      btn.onclick = () => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
         const rec = mc.partnerTopPicks[Number(btn.dataset.recIdx)];
         if (!rec) return;
         addBacklogItem(topic.id, {
           title: rec.title,
-          note: `Recommended by ${partner.name} (${rec.score}/5)`
+          note: `${partner.name} rated ${rec.score ? `${rec.score}/5` : 'this'}`
         });
         btn.textContent = '✓ On List';
         btn.classList.add('added');
@@ -4477,9 +4506,9 @@
           const myShortName = ((state.prefs.displayName || 'You').trim() || 'You').split(' ')[0];
           const pShortName = partner.name.split(' ')[0];
           const callout = mc.sharedMatches.length
-            ? `You &amp; ${escapeHtml(partner.name)} have <strong>${mc.sharedMatches.length} shared ${mc.sharedMatches.length === 1 ? meta.nounSingle.toLowerCase() : meta.nounPlural.toLowerCase()}</strong>${mc.partnerTopPicks.length ? ` · <strong>${mc.partnerTopPicks.length}</strong> top picks to try` : ''}.`
+            ? `You &amp; ${escapeHtml(partner.name)} have <strong>${mc.sharedMatches.length} shared ${mc.sharedMatches.length === 1 ? meta.nounSingle.toLowerCase() : meta.nounPlural.toLowerCase()}</strong>${mc.partnerTopPicks.length ? ` · <strong>${mc.partnerTopPicks.length}</strong> more from ${escapeHtml(partner.name)}` : ''}.`
             : (mc.partnerTopPicks.length
-              ? `No shared ${meta.nounPlural.toLowerCase()} yet — ${escapeHtml(partner.name)} has <strong>${mc.partnerTopPicks.length}</strong> 4–5★ picks you haven't logged!`
+              ? `No shared ${meta.nounPlural.toLowerCase()} yet — ${escapeHtml(partner.name)} rated <strong>${mc.partnerTopPicks.length}</strong> you haven't logged!`
               : `Viewing ${escapeHtml(partner.name)}'s ${escapeHtml(topic.name)} snapshot.`);
 
           partnerSlot.innerHTML = `
@@ -11020,8 +11049,8 @@
     const cnt = document.getElementById('topic-options-count');
     const addBtn = document.getElementById('add-option-btn');
     if (isRatedMode) {
-      if (lbl) lbl.textContent = 'Rating Labels (1–5 Scale)';
-      if (cnt) cnt.textContent = '5 levels';
+      if (lbl) lbl.textContent = 'Huelet Score (1–5 Scale)';
+      if (cnt) cnt.textContent = 'Locked · Universal';
       if (addBtn) addBtn.style.display = 'none';
     } else {
       if (lbl) lbl.textContent = 'Colors & Labels';
@@ -11231,14 +11260,21 @@
         };
       }
 
-      const textInput = document.createElement('input');
-      textInput.type = 'text';
-      textInput.value = opt.label;
-      textInput.placeholder = 'Label name';
-      textInput.oninput = (e) => { draftOptions[idx].label = e.target.value; };
-
-      row.appendChild(swatchBtn);
-      row.appendChild(textInput);
+      if (isRatedMode) {
+        const lockedLabel = document.createElement('div');
+        lockedLabel.className = 'opt-locked-label';
+        lockedLabel.textContent = opt.label;
+        row.appendChild(swatchBtn);
+        row.appendChild(lockedLabel);
+      } else {
+        const textInput = document.createElement('input');
+        textInput.type = 'text';
+        textInput.value = opt.label;
+        textInput.placeholder = 'Label name';
+        textInput.oninput = (e) => { draftOptions[idx].label = e.target.value; };
+        row.appendChild(swatchBtn);
+        row.appendChild(textInput);
+      }
 
       if (!isRatedMode) {
         const delBtn = document.createElement('button');
@@ -11263,6 +11299,12 @@
       }
       container.appendChild(wrap);
     });
+    if (isRatedMode) {
+      const note = document.createElement('div');
+      note.className = 'opt-locked-note';
+      note.textContent = 'Universal Huelet 1–5 Score — locked so ratings always match with Partners.';
+      container.appendChild(note);
+    }
     syncTopicModeControls();
   }
 
